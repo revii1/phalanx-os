@@ -1,0 +1,53 @@
+# Modifier variable (Super / Windows Key)
+set $mod Mod4
+
+# --- uCONSOLE DISPLAY ---
+# Display is natively portrait, rotate it by 90 degrees
+output DSI-1 transform 90
+
+# --- APPEARANCE ---
+font pango:JetBrainsMono Nerd Font 10
+default_border pixel 2
+gaps inner 0
+gaps outer 0
+
+# --- WALLPAPER ---
+output * bg #000000 solid_color
+
+# --- UCOMMANDER (Key to the system) ---
+bindsym $mod+space exec ~/.local/bin/ucommander
+
+# --- BASIC SHORTCUTS ---
+bindsym $mod+Return exec foot
+bindsym $mod+BackSpace kill
+bindsym $mod+d exec fuzzel | xargs swaymsg exec --
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit Sway?' -B 'Yes' 'swaymsg exit'
+
+# --- NAVIGATION (Thumbs) ---
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+
+# Moving windows
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+# Cycling workspaces (Super+Tab)
+bindsym $mod+Tab workspace next
+bindsym $mod+Shift+Tab workspace prev
+
+# --- INPUT ---
+input type:keyboard {
+    xkb_layout pl
+}
+input type:touchpad {
+    dwt enabled
+    tap enabled
+}
+
+# Load default system configurations (if they exist)
+include /etc/sway/config.d/*

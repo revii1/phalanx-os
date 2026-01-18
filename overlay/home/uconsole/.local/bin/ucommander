@@ -1,0 +1,54 @@
+#!/bin/bash
+
+# Config dla Fuzzel (minimalistyczny launcher Wayland)
+FUZZEL_ARGS="--font='JetBrainsMono Nerd Font:size=14' --width=40 --lines=10 --background=000000ff --text-color=ffffffff --selection-color=ff0055ff --selection-text-color=ffffffff --border-width=2 --border-color=ff0055ff"
+
+MAIN_MENU="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
+
+# Wyświetl menu i pobierz wybór
+CHOICE=$(echo -e "$MAIN_MENU" | fuzzel -d $FUZZEL_ARGS | cut -d'.' -f1)
+
+case "$CHOICE" in
+    a) 
+        # Aplikacje
+        fuzzel $FUZZEL_ARGS | xargs swaymsg exec -- 
+        ;;
+    f) 
+        # Pliki (Szybkie skróty dla Yazi)
+        LOC=$(echo -e "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)" | fuzzel -d $FUZZEL_ARGS -p "FILES > " | cut -d'.' -f1)
+        case "$LOC" in
+            h) foot -e yazi ~ ;;
+            d) foot -e yazi ~/Downloads ;;
+            c) foot -e yazi ~/.config ;;
+            r) foot -e yazi / ;;
+        esac
+        ;;
+    s)
+        # System
+        SYS=$(echo -e "w. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)" | fuzzel -d $FUZZEL_ARGS -p "SYSTEM > " | cut -d'.' -f1)
+        case "$SYS" in
+            w) foot -e nmtui ;;
+            a) foot -e pulsemixer ;;
+            t) foot -e btop ;;
+        esac
+        ;;
+    p)
+        # Zasilanie
+        POW=$(echo -e "s. Shutdown\nr. Reboot\ne. Exit Sway" | fuzzel -d $FUZZEL_ARGS -p "POWER > " | cut -d'.' -f1)
+        case "$POW" in
+            s) systemctl poweroff ;;
+            r) systemctl reboot ;;
+            e) swaymsg exit ;;
+        esac
+        ;;
+    w)
+        # Okna
+        WIN=$(echo -e "f. Toggle Float\ns. Split Horizontal\nv. Split Vertical\nF. Fullscreen" | fuzzel -d $FUZZEL_ARGS -p "WINDOW > " | cut -d'.' -f1)
+        case "$WIN" in
+            f) swaymsg floating toggle ;;
+            s) swaymsg splith ;;
+            v) swaymsg splitv ;;
+            F) swaymsg fullscreen ;;
+        esac
+        ;;
+esac
