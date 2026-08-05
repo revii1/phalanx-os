@@ -137,10 +137,44 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
     * `w` -> **Window** (Float, split, fullscreen, bar)
 * **`Alt + Enter`** -> Spawn Terminal
 * **`Alt + Backspace`** -> Kill Window
-* **`Alt + D-Pad`** -> Move Focus (`+ Shift` moves the window)
-* **`Alt + Tab`** -> Next workspace
 * **`Alt + D`** -> Fuzzel launcher
 * **`Alt + B`** -> Show/hide the status bar
+
+## Navigation: the D-Pad is two axes
+
+One rule, and the rest follows from it:
+
+> **Horizontal moves between windows. Vertical moves between screens.**
+> **Shift turns "go there" into "take this window there".**
+
+| | `Alt` | `Alt + Shift` |
+| :--- | :--- | :--- |
+| **`←` `→`** | previous / next window | move the window within the screen |
+| **`↑` `↓`** | previous / next screen | send the window there, and follow it |
+| **`Tab`** | back to the last screen | |
+| **`1`..`4`** | jump to screen 1-4 | send the window to screen 1-4 |
+
+Both axes sit under one thumb, and neither needs a second modifier.
+
+Windows are **tabbed**, not tiled (`workspace_layout tabbed`). Two terminals
+side by side on a 1280x720 panel are two terminals nobody can read - as tabs
+each one gets the full screen, and the tab strip is the list of what is open.
+That is also what makes `Alt + ←/→` mean something once you have three windows.
+
+When you do want two things at once:
+
+| Key | |
+| :--- | :--- |
+| `Alt + V` | put the *next* window beside this one instead of behind it |
+| `Alt + Shift + V` | fold them back into tabs |
+| `Alt + F` | fullscreen (tab strip and bar included) |
+| `Alt + Space` | float / unfloat |
+| `Alt + S` / `Alt + Shift + S` | pull from / hide to the scratchpad |
+
+`Alt + Shift + Up/Down` deliberately follows the window to its new screen -
+a window leaving while the screen stays put is the one thing that always feels
+broken. `focus_follows_mouse` is off, because the trackball sits exactly where
+your thumb rests.
 
 ### Why Alt, and why Ctrl only for uCommander
 
