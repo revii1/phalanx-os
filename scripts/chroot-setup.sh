@@ -72,8 +72,20 @@ sed -i "s/\bclockworkpi\b/$PHALANX_HOST/g" /etc/hosts
 
 systemctl enable NetworkManager.service
 systemctl enable ssh.service 2>/dev/null || systemctl enable sshd.service 2>/dev/null || true
-# The base image ships the Raspberry Pi first-boot user wizard; we create the
-# user ourselves, so it would only sit in the way.
+
+# The base image does NOT enable getty@tty1: it has no getty.target.wants at
+# all, getty-static.service is skipped because dbus is installed, and logind
+# only spawns a getty once you switch VTs by hand. Without this the boot runs
+# to completion and then just sits there with no login prompt - which is what
+# our tty1 autologin drop-in hangs off. Enable it explicitly.
+systemctl enable getty@tty1.service
+
+# Fails after a 90 s timeout on a device that has no network configured yet,
+# and nothing here needs to wait for one.
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+
+# The base image ships the Raspberry Pi first-boot user wizard (on tty8); we
+# create the user ourselves, so it would only sit in the way.
 systemctl disable userconfig.service 2>/dev/null || true
 rm -f /etc/systemd/system/multi-user.target.wants/userconfig.service
 # PipeWire is a user service - enable it for every user by default.

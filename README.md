@@ -90,7 +90,15 @@ make distclean                  # drop everything
 5. Install what Debian trixie does not package: **yazi** (upstream `.deb`),
    **helix** (upstream tarball into `/opt/helix`) and **JetBrainsMono Nerd Font**.
    Versions are pinned at the top of `scripts/chroot-setup.sh`.
-6. Create the `uconsole` user, enable autologin on tty1, compress.
+6. Create the `uconsole` user and **enable `getty@tty1`**. The base image ships
+   with no `getty.target.wants` at all, so without this the boot completes and
+   then sits at the last systemd message with no login prompt, forever.
+7. Turn off `NetworkManager-wait-online.service`, which otherwise fails red
+   after a 90 s timeout on a device with no network configured yet.
+8. Set up tty1 autologin, then compress.
+
+If Sway ever fails to start, `.zprofile` deliberately does not `exec` it: you
+get a shell on tty1 and the reason in `~/.local/state/sway.log`.
 
 The build runs in an **arm64** container, so on Apple Silicon and on the
 `ubuntu-24.04-arm` CI runner the chroot executes natively - no qemu, no binfmt
