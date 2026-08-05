@@ -61,6 +61,8 @@ window#waybar.empty #window {
 
 /* --- right --------------------------------------------------------- */
 
+/* 6px, not 8: the word labels are wider than the glyphs they replaced, and
+ * the window title in the centre is what pays for it. */
 #cpu,
 #memory,
 #temperature,
@@ -69,7 +71,7 @@ window#waybar.empty #window {
 #network,
 #battery,
 #clock {
-    padding: 0 8px;
+    padding: 0 6px;
     color: #ffffff;
 }
 

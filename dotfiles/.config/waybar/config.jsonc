@@ -49,15 +49,19 @@
         "tooltip": false
     },
 
+    // Labels are words, not glyphs, on purpose. The icon sets everyone puts
+    // here live in the Private Use Area: without JetBrainsMono Nerd Font they
+    // render as nothing at all, and a bar of bare percentages tells you
+    // neither what broke nor what the number means. Words survive any font.
     "cpu": {
         "interval": 5,
-        "format": " {usage}%",
+        "format": "CPU {usage}%",
         "on-click": "foot -e btop"
     },
 
     "memory": {
         "interval": 5,
-        "format": " {percentage}%",
+        "format": "RAM {percentage}%",
         "tooltip-format": "{used:0.1f}G / {total:0.1f}G",
         "on-click": "foot -e btop"
     },
@@ -67,27 +71,21 @@
         "thermal-zone": 0,
         "interval": 5,
         "critical-threshold": 75,
-        "format": " {temperatureC}°",
-        "format-critical": " {temperatureC}°"
+        "format": "{temperatureC}°C"
     },
 
     "backlight": {
         // brightnessctl goes through logind, so the autologin session on tty1
         // is allowed to write the panel brightness without root.
-        "format": "{icon} {percent}%",
-        "format-icons": ["󰃞", "󰃟", "󰃠"],
+        "format": "LCD {percent}%",
         "on-scroll-up": "brightnessctl set 5%+",
         "on-scroll-down": "brightnessctl set 5%-"
     },
 
     "pulseaudio": {
-        "format": "{icon} {volume}%",
-        "format-muted": "󰝟 muted",
-        "format-bluetooth": "󰂯 {volume}%",
-        "format-icons": {
-            "headphone": "󰋋",
-            "default": ["󰕿", "󰖀", "󰕾"]
-        },
+        "format": "VOL {volume}%",
+        "format-muted": "VOL mute",
+        "format-bluetooth": "BT {volume}%",
         // wpctl ships with wireplumber; pactl would mean pulseaudio-utils.
         "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
         "on-click-right": "foot -e pulsemixer"
@@ -95,9 +93,9 @@
 
     "network": {
         "interval": 10,
-        "format-wifi": " {signalStrength}%",
-        "format-ethernet": "󰈀",
-        "format-disconnected": "󰖪",
+        "format-wifi": "WIFI {signalStrength}%",
+        "format-ethernet": "LAN",
+        "format-disconnected": "NET --",
         "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}",
         "tooltip-format-disconnected": "offline",
@@ -112,10 +110,10 @@
             "warning": 20,
             "critical": 10
         },
-        "format": "{icon} {capacity}%",
-        "format-charging": " {capacity}%",
-        "format-plugged": " {capacity}%",
-        "format-icons": ["", "", "", "", ""],
+        "format": "BAT {capacity}%",
+        // The + is the charging tell - no glyph needed to read it.
+        "format-charging": "BAT +{capacity}%",
+        "format-plugged": "BAT ={capacity}%",
         "tooltip-format": "{timeTo}"
     },
 

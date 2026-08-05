@@ -39,7 +39,7 @@ bindsym Ctrl+space exec ~/.local/bin/ucommander
 # --- BASIC SHORTCUTS ---
 bindsym $mod+Return exec foot
 bindsym $mod+BackSpace kill
-bindsym $mod+d exec fuzzel | xargs swaymsg exec --
+bindsym $mod+d exec fuzzel
 # 24 px back for a full-height terminal - waybar hides/shows on SIGUSR1.
 bindsym $mod+b exec pkill -SIGUSR1 -x waybar
 bindsym $mod+Shift+c reload
