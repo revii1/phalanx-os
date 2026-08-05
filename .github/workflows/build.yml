@@ -1,4 +1,4 @@
-name: Build uConsole Image
+name: Build Phalanx OS Image
 
 on:
   push:
@@ -7,27 +7,28 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:base-devel
-      options: --privileged
+    # arm64 runner: the chroot into the aarch64 rootfs then runs natively,
+    # no qemu emulation and no binfmt setup.
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          pacman -Sy --noconfirm arch-install-scripts dosfstools libarchive qemu-user-static wget git parted tar gzip zip
+      - name: Cache base image
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: base-image-${{ hashFiles('scripts/build.sh') }}
+          restore-keys: base-image-
 
       - name: Build image
-        run: |
-          chmod +x scripts/build.sh
-          ./scripts/build.sh
+        run: make build
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: uconsole-image
-          path: uconsole.img.zip
+          name: phalanx-os-image
+          path: build/phalanx-os.img.xz
           retention-days: 5
+          compression-level: 0

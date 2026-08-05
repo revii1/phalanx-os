@@ -1,0 +1,5 @@
+build/
+*.img
+*.img.xz
+*.img.zip
+.DS_Store
