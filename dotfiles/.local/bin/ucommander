@@ -1,38 +1,27 @@
 #!/bin/bash
 
-# Config for Fuzzel (minimalist Wayland launcher).
+# Font, size and colours live in ~/.config/fuzzel/fuzzel.ini, so the $mod+d
+# launcher looks the same as these menus and there is one file to tune. Only
+# the per-menu bits are passed here.
 #
-# An array, not a string: the font name has a space in it, and an unquoted
-# string expansion splits it into three arguments no matter how it is quoted
-# inside the variable ("--font='JetBrainsMono", "Nerd", "Font:size=14'"). That
-# leaves fuzzel with a garbage font name and draws the menu as a black screen
-# with one oversized bar.
-FUZZEL_ARGS=(
-    --font="JetBrainsMono Nerd Font:size=14"
-    --width=40
-    --lines=10
-    --background=000000ff
-    --text-color=ffffffff
-    --selection-color=ff0055ff
-    --selection-text-color=ffffffff
-    --border-width=2
-    --border-color=ff0055ff
-)
+# They used to be a shell string expanded unquoted, which split the font name
+# across three arguments ("--font='JetBrainsMono", "Nerd", "Font:size=14'") -
+# fuzzel then drew a black screen with one oversized bar.
 
 MAIN_MENU="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
 
 # Display menu and get selection
-CHOICE=$(echo -e "$MAIN_MENU" | fuzzel -d "${FUZZEL_ARGS[@]}" | cut -d'.' -f1)
+CHOICE=$(echo -e "$MAIN_MENU" | fuzzel -d -p "≡ > " | cut -d'.' -f1)
 
 case "$CHOICE" in
     a) 
         # Applications. No `| xargs swaymsg exec --` here: without -d fuzzel is
         # in app mode and spawns the .desktop entry itself, printing nothing.
-        fuzzel "${FUZZEL_ARGS[@]}"
+        fuzzel
         ;;
     f) 
         # Files (Quick shortcuts for Yazi)
-        LOC=$(echo -e "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)" | fuzzel -d "${FUZZEL_ARGS[@]}" -p "FILES > " | cut -d'.' -f1)
+        LOC=$(echo -e "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)" | fuzzel -d -p "FILES > " | cut -d'.' -f1)
         case "$LOC" in
             h) foot -e yazi ~ ;;
             d) foot -e yazi ~/Downloads ;;
@@ -42,7 +31,7 @@ case "$CHOICE" in
         ;;
     s)
         # System utilities
-        SYS=$(echo -e "w. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)" | fuzzel -d "${FUZZEL_ARGS[@]}" -p "SYSTEM > " | cut -d'.' -f1)
+        SYS=$(echo -e "w. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)" | fuzzel -d -p "SYSTEM > " | cut -d'.' -f1)
         case "$SYS" in
             w) foot -e nmtui ;;
             a) foot -e pulsemixer ;;
@@ -51,7 +40,7 @@ case "$CHOICE" in
         ;;
     p)
         # Power
-        POW=$(echo -e "s. Shutdown\nr. Reboot\ne. Exit Sway" | fuzzel -d "${FUZZEL_ARGS[@]}" -p "POWER > " | cut -d'.' -f1)
+        POW=$(echo -e "s. Shutdown\nr. Reboot\ne. Exit Sway" | fuzzel -d -p "POWER > " | cut -d'.' -f1)
         case "$POW" in
             s) systemctl poweroff ;;
             r) systemctl reboot ;;
@@ -60,7 +49,7 @@ case "$CHOICE" in
         ;;
     w)
         # Windows
-        WIN=$(echo -e "f. Toggle Float\ns. Split Horizontal\nv. Split Vertical\nF. Fullscreen\nb. Toggle Bar" | fuzzel -d "${FUZZEL_ARGS[@]}" -p "WINDOW > " | cut -d'.' -f1)
+        WIN=$(echo -e "f. Toggle Float\ns. Split Horizontal\nv. Split Vertical\nF. Fullscreen\nb. Toggle Bar" | fuzzel -d -p "WINDOW > " | cut -d'.' -f1)
         case "$WIN" in
             f) swaymsg floating toggle ;;
             s) swaymsg splith ;;

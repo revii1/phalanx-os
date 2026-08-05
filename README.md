@@ -198,6 +198,7 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .zshrc .zprofile
   .config/sway/config
   .config/waybar/config.jsonc  style.css
+  .config/fuzzel/fuzzel.ini
   .local/bin/ucommander  ubar
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt
