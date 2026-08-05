@@ -1,0 +1,4 @@
+build/
+.DS_Store
+# install.sh moves pre-existing dotfiles aside instead of clobbering them
+*.bak-*

@@ -1,0 +1,15 @@
+# --- Phalanx OS boot tweaks ---
+# Included from the end of config.txt. Kept separate so the vendor
+# config.txt (with its per-model ClockworkPi overlays) stays untouched
+# and survives a firmware/kernel package upgrade.
+#
+# The base image already sets, for the uConsole CM5:
+#   [cm5] dtoverlay=clockworkpi-uconsole-cm5
+#   [pi5] dtoverlay=vc4-kms-v3d-pi5, kernel=kernel8.img
+#   [all] ignore_lcd=1, disable_overscan=1, dtparam=audio=on, dtoverlay=audremap
+# and cmdline.txt rotates the text console with fbcon=rotate:1.
+# Sway rotates the graphical session itself (output DSI-1 transform 90).
+
+[all]
+# No rainbow splash on boot - we want a clean handoff to the console.
+disable_splash=1

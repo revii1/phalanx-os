@@ -1,0 +1,56 @@
+# Phalanx OS package list (Debian trixie / arm64)
+# One package per line. Blank lines and #-comments are ignored.
+# Installed with `apt-get install --no-install-recommends`.
+
+# --- Base tooling ---
+build-essential
+git
+curl
+ca-certificates
+unzip
+xz-utils
+zsh
+
+# --- Wayland / Sway session ---
+sway
+swaybg
+swayidle
+swaylock
+xwayland
+foot
+waybar
+fuzzel
+wl-clipboard
+
+# --- TUI userland ---
+btop
+brightnessctl
+pulsemixer
+# yazi and helix are NOT packaged in Debian trixie - installed from
+# upstream releases by scripts/chroot-setup.sh
+
+# --- yazi helpers (its upstream .deb pulls in ffmpeg + imagemagick +
+#     ghostscript as hard deps; we pick the light ones by hand instead) ---
+fd-find
+ripgrep
+fzf
+zoxide
+jq
+file
+7zip
+
+# --- Audio (pulsemixer needs a PulseAudio-compatible server) ---
+pipewire
+pipewire-pulse
+wireplumber
+
+# --- Fonts ---
+fontconfig
+fonts-terminus
+xfonts-terminus
+# JetBrainsMono Nerd Font is fetched from ryanoasis/nerd-fonts by
+# scripts/chroot-setup.sh (Debian only ships the un-patched fonts-jetbrains-mono)
+
+# --- Network ---
+# network-manager, wpasupplicant, bluez and sudo already ship in the ak-rex base
+network-manager
