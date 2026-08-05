@@ -35,8 +35,45 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 
 ## Installation
 
-1. Flash the **ClockworkPi Debian 13 Trixie lite** image from [images.ak-rex.com](https://images.ak-rex.com/) to a microSD card (16 GB+), boot the uConsole and get on Wi-Fi (`nmtui`, or plug in Ethernet over USB).
-2. Then, as your normal user:
+### 0. Repair the base image first
+
+**The published ak-rex `.img.xz` does not boot as-is.** The archive is fine, but
+the ext4 root filesystem inside it has a zeroed primary superblock (only the
+backups survive). That image carries no initramfs, so the kernel mounts root
+directly, fails, and panics before the DSI panel is ever lit - a uConsole
+flashed with the untouched image shows nothing but a black screen, with no
+message, because the RPi bootloader never drives the DSI panel in the first
+place.
+
+```bash
+./tools/prepare-image.sh
+```
+
+Downloads the image (cached in `build/cache/`), restores the superblock from
+backup 32768, checks that the result mounts, and writes
+`build/ClockworkPi-Debian-13-Trixie-lite-7.1.4-repaired.img.xz`. Needs Docker on
+macOS - it borrows a Linux container for `losetup`/`e2fsck` - and ~4 GB free.
+
+### 1. Flash it
+
+Flash the **repaired** image to the SD card or eMMC with Raspberry Pi Imager.
+This is a pi-gen image whose cloud-init files are all still commented out, so it
+defines **no user account** - open *Edit settings* and set at least:
+
+| Setting | Why |
+| :--- | :--- |
+| Username + password | `install.sh` configures *the account you run it from*; without one the first boot lands in the user-creation wizard |
+| Wi-Fi (SSID, password, country) | `install.sh` pulls packages and upstream releases from the network |
+| Enable SSH | your only way in if the panel stays dark - it tells "not booting" apart from "booting, no display" |
+| Locale / keyboard | the Sway config sets `xkb_layout pl`, the console does not |
+
+Imager's customisation only writes to the FAT boot partition, so it does not
+undo the repair. Flashing to eMMC: remember to put the `nRPIBOOT` jumper back
+before rebooting.
+
+### 2. Install Phalanx
+
+Boot, log in, then as your normal user:
 
 ```bash
 sudo apt update && sudo apt install -y git
@@ -111,6 +148,7 @@ Out-of-the-box support for [HackerGadgets AIO v2](https://hackergadgets.com/) ex
 
 ```
 install.sh        the installer - packages | tools | dotfiles | system
+tools/            host-side helpers (prepare-image.sh: fixes the base image)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
   .zshrc .zprofile
