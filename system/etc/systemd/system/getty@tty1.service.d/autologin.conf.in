@@ -1,0 +1,8 @@
+# Boot straight into a shell on tty1 - a handheld with no display manager
+# should not ask for a password before it shows you anything.
+# .zprofile then starts sway on tty1.
+#
+# __USER__ is substituted with the installing user by install.sh.
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin __USER__ --noclear %I $TERM

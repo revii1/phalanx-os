@@ -2,11 +2,12 @@
 
 > **The opposable thumb driven cyberdeck experience.**
 
-![Build Status](https://img.shields.io/github/actions/workflow/status/TWOJE_USER/phalanx-os/build.yml?branch=main)
 ![Debian](https://img.shields.io/badge/Base-Debian_13_Trixie-red)
 ![Target](https://img.shields.io/badge/Target-uConsole_CM5-red)
 
-**Phalanx OS** is a specialized, TUI-first Debian distribution crafted exclusively for the [ClockworkPi uConsole](https://www.clockworkpi.com/uconsole) (CM5/RPi5). It rejects the mouse in favor of a lightning-fast, keyboard-driven workflow optimized for handheld use.
+**Phalanx OS** is a specialized, TUI-first environment crafted exclusively for the [ClockworkPi uConsole](https://www.clockworkpi.com/uconsole) (CM5/RPi5). It rejects the mouse in favor of a lightning-fast, keyboard-driven workflow optimized for handheld use.
+
+It is not a distro image. It is one script plus a dotfiles tree: you flash [ak-rex's ClockworkPi Debian image](https://images.ak-rex.com/), run `install.sh`, and the machine turns into Phalanx OS.
 
 Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal.
 
@@ -15,14 +16,14 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 * **Thumb-Driven Ergonomics:** Every action, from window management to system control, is mapped to be accessible while holding the device with two hands. No gymnastics required.
 * **TUI Supremacy:** Graphical interfaces are bloat. We use the fastest, Rust-based terminal tools (Yazi, Helix, Fuzzel) to get the job done instantly.
 * **Tiling by Default:** `Sway` manages your screen real estate. 720p is small; we don't waste a single pixel on window decorations.
-* **Stand on Shoulders:** We do not maintain a kernel. The image is built on top of [ak-rex's ClockworkPi Debian image](https://images.ak-rex.com/), which already solves hardware support, and layers our environment on top.
-* **Immutable-ish Build:** The entire OS image is built via Docker/GitHub Actions. Infrastructure as Code.
+* **Stand on Shoulders:** We do not maintain a kernel, and we do not maintain an image either. ak-rex's Debian build already solves hardware support; we layer an environment on top of a stock install.
+* **The Repo Is the Config:** Dotfiles are symlinked out of the clone, not copied into it. Editing `~/.config/sway/config` on the device edits this repository. `git pull` is an update.
 
 ## The Stack
 
 | Component | Choice | Reason |
 | :--- | :--- | :--- |
-| **Base** | ak-rex ClockworkPi Debian 13 (Trixie) | Maintained uConsole image: patched kernel, DT overlays, audio quirks. |
+| **Base** | ak-rex ClockworkPi Debian 13 (Trixie) lite | Maintained uConsole image: patched kernel, DT overlays, audio quirks. |
 | **Kernel** | `7.1.4-v8+` (ClockworkPi/RPi) | Full hardware support for CM5, Screen, Battery & AIO v2. |
 | **WM** | **Sway** | Wayland-native, lightweight, rock-solid tiling. |
 | **Shell** | **Zsh** | Configured for speed. |
@@ -31,6 +32,60 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Editor** | **Helix** | Modal editing modernized. Post-Vim. |
 | **Audio** | **PipeWire** | With `pulsemixer` as the TUI mixer. |
 | **Network** | **NetworkManager** | With `nmtui` for easy Wi-Fi connections. |
+
+## Installation
+
+1. Flash the **ClockworkPi Debian 13 Trixie lite** image from [images.ak-rex.com](https://images.ak-rex.com/) to a microSD card (16 GB+), boot the uConsole and get on Wi-Fi (`nmtui`, or plug in Ethernet over USB).
+2. Then, as your normal user:
+
+```bash
+sudo apt update && sudo apt install -y git
+git clone https://github.com/TWOJE_USER/phalanx-os.git ~/phalanx-os
+~/phalanx-os/install.sh
+sudo reboot
+```
+
+You come back up auto-logged in on tty1 with Sway running.
+
+**Keep the clone.** The dotfiles in `$HOME` are symlinks into it - delete it and you delete your config.
+
+### What the installer does
+
+`install.sh` runs as your user, calls `sudo` where it needs to, and is safe to
+re-run. Four stages, in order:
+
+| Stage | What |
+| :--- | :--- |
+| `packages` | `apt install` everything in `packages.list`. |
+| `tools` | **yazi**, **helix** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`. |
+| `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. |
+| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, service fixes, login shell → zsh, hardware groups. |
+
+Run a single stage by naming it:
+
+```bash
+./install.sh dotfiles          # after adding new config files
+./install.sh tools --force     # reinstall yazi/helix/fonts at the pinned versions
+./install.sh --help
+```
+
+Notes on the `system` stage, all inherited from what the base image does and
+doesn't do:
+
+* **`getty@tty1` is enabled explicitly.** The base image has no
+  `getty.target.wants` at all, `getty-static.service` is skipped because dbus is
+  installed, and logind only spawns a getty once you switch VTs by hand. Without
+  this the boot completes and then sits at the last systemd message, forever.
+* **`NetworkManager-wait-online` is disabled** - it otherwise fails red after a
+  90 s timeout on a device with no network configured yet.
+* **`userconfig.service`** (the Raspberry Pi first-boot user wizard on tty8) is
+  disabled, since you already have an account.
+* **`config.txt` is not replaced.** It carries the per-model ClockworkPi
+  overlays, so we only append `include phalanx.txt` to it and keep our tweaks in
+  that separate file - firmware upgrades don't fight us.
+
+If Sway ever fails to start, `.zprofile` deliberately does not `exec` it: you
+get a shell on tty1 and the reason in `~/.local/state/sway.log`.
 
 ## Thumb Controls (The "uCommander")
 
@@ -52,85 +107,31 @@ Out-of-the-box support for [HackerGadgets AIO v2](https://hackergadgets.com/) ex
 * Expansion GPIO headers.
 * Hardware-accelerated rotation.
 
-## Building the Image
+## Repository Layout
 
-The build takes ak-rex's image, grows it, installs our packages inside a chroot and lays the `overlay/` tree on top. Nothing is bootstrapped from scratch.
-
-### Prerequisites
-* Docker Desktop / OrbStack / Docker Engine
-* Make
-* ~10 GB free disk space
-
-### Build Command
-```bash
-make build
 ```
-
-Output: `build/phalanx-os.img.xz`.
-
-Useful knobs:
-
-```bash
-make build IMG_SIZE=8G          # bigger build image (root auto-expands on first boot anyway)
-make shell                      # interactive builder container
-make clean                      # drop the artifact + scratch volume, keep the base image download
-make distclean                  # drop everything
+install.sh        the installer - packages | tools | dotfiles | system
+packages.list     plain apt names, # comments allowed
+dotfiles/         mirrors $HOME, symlinked file by file
+  .zshrc .zprofile
+  .config/sway/config
+  .local/bin/ucommander
+system/           files that need root, installed (not linked)
+  boot/firmware/phalanx.txt
+  etc/systemd/system/getty@tty1.service.d/autologin.conf.in
 ```
-
-### What the build actually does
-
-`scripts/build.sh` (host side) and `scripts/chroot-setup.sh` (inside the rootfs):
-
-1. Download + verify ak-rex's `.img.xz` (cached in `build/cache/`).
-2. Grow the file to `IMG_SIZE` and extend partition 2 to fill it.
-3. **Repair the root filesystem.** The published base image ships with a zeroed
-   primary ext4 superblock, so it will not mount as-is; the build restores it
-   from backup superblock 32768 before doing anything else.
-4. Mount, apply `overlay/`, chroot, install `packages.list`.
-5. Install what Debian trixie does not package: **yazi** (upstream `.deb`),
-   **helix** (upstream tarball into `/opt/helix`) and **JetBrainsMono Nerd Font**.
-   Versions are pinned at the top of `scripts/chroot-setup.sh`.
-6. Create the `uconsole` user and **enable `getty@tty1`**. The base image ships
-   with no `getty.target.wants` at all, so without this the boot completes and
-   then sits at the last systemd message with no login prompt, forever.
-7. Turn off `NetworkManager-wait-online.service`, which otherwise fails red
-   after a 90 s timeout on a device with no network configured yet.
-8. Set up tty1 autologin, then compress.
-
-If Sway ever fails to start, `.zprofile` deliberately does not `exec` it: you
-get a shell on tty1 and the reason in `~/.local/state/sway.log`.
-
-The build runs in an **arm64** container, so on Apple Silicon and on the
-`ubuntu-24.04-arm` CI runner the chroot executes natively - no qemu, no binfmt
-registration. On an amd64 builder it falls back to `qemu-aarch64-static`, which
-requires `binfmt_misc` on the host.
 
 ### Customizing
 
-* **Packages** -> `packages.list` (plain apt names, `#` comments allowed).
-* **Dotfiles / system files** -> `overlay/`, copied verbatim onto the rootfs.
-  `overlay/boot/firmware/` lands on the FAT boot partition.
-* **Boot parameters** -> `overlay/boot/firmware/phalanx.txt`. The vendor
-  `config.txt` is left alone and only gets an `include phalanx.txt` appended,
-  so firmware upgrades don't fight us.
-* **User / hostname / upstream versions** -> variables at the top of
-  `scripts/chroot-setup.sh` (`PHALANX_USER`, `PHALANX_PASS`, `PHALANX_HOST`,
-  `YAZI_VERSION`, `HELIX_VERSION`, `NERD_FONTS_VERSION`, `LOCK_BASE_USER`).
+* **Packages** -> add a line to `packages.list`, re-run `./install.sh packages`.
+* **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit. New
+  files need one `./install.sh dotfiles` to get linked.
+* **Boot parameters** -> `system/boot/firmware/phalanx.txt`.
+* **Upstream tool versions** -> `YAZI_VERSION`, `HELIX_VERSION`,
+  `NERD_FONTS_VERSION` at the top of `install.sh`.
 
-### Accounts
-
-The image ships one login: **`uconsole` / `uconsole`** (sudo, autologin on tty1).
-
-The base image's own `pi` account is kept for its files but its password is
-locked (`LOCK_BASE_USER=0` in `scripts/chroot-setup.sh` keeps it usable), and
-the Raspberry Pi first-boot user wizard (`userconfig.service`) is disabled since
-we create the user at build time. **Change the password on first boot.**
-
-## Installation
-1. Grab the latest release from Actions or build it locally.
-2. Flash `phalanx-os.img.xz` to a microSD card (16GB+) using BalenaEtcher or `rpi-imager` (both read `.xz` directly).
-3. Insert into uConsole and boot. The root partition expands to the full card on first boot.
-4. tty1 auto-logs in as `uconsole` and starts Sway. Password: `uconsole`.
+Symlinked dotfiles are only per-file, on purpose: `~/.config` stays yours, and
+configs we don't ship (foot, yazi themes, ...) are never touched.
 
 ## Credits
 
