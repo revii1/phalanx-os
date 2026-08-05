@@ -1,0 +1,128 @@
+// Phalanx OS - waybar
+//
+// One bar, top of the rotated 1280x720 panel. Everything here is a built-in
+// module: no helper scripts, no extra packages beyond what packages.list
+// already installs. Clicks open the TUI that owns the thing you clicked
+// (nmtui, pulsemixer, btop) - same tools uCommander reaches for.
+{
+    "layer": "top",
+    "position": "top",
+    // 24px of 720 is the most we can justify on this screen.
+    "height": 24,
+    "spacing": 0,
+
+    "modules-left": ["custom/menu", "sway/workspaces", "sway/mode"],
+    "modules-center": ["sway/window"],
+    "modules-right": [
+        "cpu",
+        "memory",
+        "temperature",
+        "backlight",
+        "pulseaudio",
+        "network",
+        "battery",
+        "clock"
+    ],
+
+    // The bar's own uCommander button - the same menu as Ctrl+Space, for
+    // when the trackball is already in your thumb.
+    "custom/menu": {
+        "format": "≡",
+        "tooltip": false,
+        "on-click": "~/.local/bin/ucommander"
+    },
+
+    "sway/workspaces": {
+        "format": "{index}",
+        "disable-scroll": false,
+        "all-outputs": true
+    },
+
+    "sway/mode": {
+        "format": "{}"
+    },
+
+    "sway/window": {
+        // 720p landscape: a long title would push the right side off-screen.
+        "max-length": 40,
+        "format": "{title}",
+        "tooltip": false
+    },
+
+    "cpu": {
+        "interval": 5,
+        "format": " {usage}%",
+        "on-click": "foot -e btop"
+    },
+
+    "memory": {
+        "interval": 5,
+        "format": " {percentage}%",
+        "tooltip-format": "{used:0.1f}G / {total:0.1f}G",
+        "on-click": "foot -e btop"
+    },
+
+    "temperature": {
+        // thermal_zone0 is cpu-thermal on the CM5.
+        "thermal-zone": 0,
+        "interval": 5,
+        "critical-threshold": 75,
+        "format": " {temperatureC}°",
+        "format-critical": " {temperatureC}°"
+    },
+
+    "backlight": {
+        // brightnessctl goes through logind, so the autologin session on tty1
+        // is allowed to write the panel brightness without root.
+        "format": "{icon} {percent}%",
+        "format-icons": ["󰃞", "󰃟", "󰃠"],
+        "on-scroll-up": "brightnessctl set 5%+",
+        "on-scroll-down": "brightnessctl set 5%-"
+    },
+
+    "pulseaudio": {
+        "format": "{icon} {volume}%",
+        "format-muted": "󰝟 muted",
+        "format-bluetooth": "󰂯 {volume}%",
+        "format-icons": {
+            "headphone": "󰋋",
+            "default": ["󰕿", "󰖀", "󰕾"]
+        },
+        // wpctl ships with wireplumber; pactl would mean pulseaudio-utils.
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-click-right": "foot -e pulsemixer"
+    },
+
+    "network": {
+        "interval": 10,
+        "format-wifi": " {signalStrength}%",
+        "format-ethernet": "󰈀",
+        "format-disconnected": "󰖪",
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}",
+        "tooltip-format-ethernet": "{ifname}\n{ipaddr}",
+        "tooltip-format-disconnected": "offline",
+        "on-click": "foot -e nmtui"
+    },
+
+    "battery": {
+        // No "bat" set on purpose: waybar picks up the first power supply of
+        // type Battery, which is axp20x-battery on the uConsole.
+        "interval": 20,
+        "states": {
+            "warning": 20,
+            "critical": 10
+        },
+        "format": "{icon} {capacity}%",
+        "format-charging": " {capacity}%",
+        "format-plugged": " {capacity}%",
+        "format-icons": ["", "", "", "", ""],
+        "tooltip-format": "{timeTo}"
+    },
+
+    "clock": {
+        "interval": 30,
+        "format": "{:%H:%M}",
+        "format-alt": "{:%a %d.%m}",
+        "tooltip-format": "<tt>{calendar}</tt>"
+    }
+}

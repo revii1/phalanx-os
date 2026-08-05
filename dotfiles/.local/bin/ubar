@@ -1,0 +1,24 @@
+#!/bin/bash
+#
+# Start waybar, replacing the one that is already running.
+#
+# Sway runs this from exec_always, so it fires again on every config reload
+# ($mod+Shift+c). Killing first and waiting for the process to actually be
+# gone is what keeps a reload from stacking bars - `exec_always pkill ...;
+# waybar` in the sway config races, and the redirection would have to survive
+# sway's command parser too.
+
+set -u
+
+pkill -x waybar 2>/dev/null
+
+# pkill returns before the process is reaped; give it a moment to release the
+# layer-shell surface, then stop being polite.
+for _ in {1..20}; do
+    pgrep -x waybar >/dev/null || break
+    sleep 0.1
+done
+pgrep -x waybar >/dev/null && pkill -KILL -x waybar 2>/dev/null
+
+mkdir -p "$HOME/.local/state"
+exec waybar >"$HOME/.local/state/waybar.log" 2>&1

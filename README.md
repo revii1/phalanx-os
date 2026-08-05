@@ -26,6 +26,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Base** | ak-rex ClockworkPi Debian 13 (Trixie) lite | Maintained uConsole image: patched kernel, DT overlays, audio quirks. |
 | **Kernel** | `7.1.4-v8+` (ClockworkPi/RPi) | Full hardware support for CM5, Screen, Battery & AIO v2. |
 | **WM** | **Sway** | Wayland-native, lightweight, rock-solid tiling. |
+| **Bar** | **Waybar** | 24 px of battery, signal, brightness and load. Toggles away with `Alt + B`. |
 | **Shell** | **Zsh** | Configured for speed. |
 | **Launcher** | **Fuzzel** | Minimalist, keyboard-centric application launcher. |
 | **Files** | **Yazi** | Blazing fast async file manager written in Rust. |
@@ -126,16 +127,59 @@ get a shell on tty1 and the reason in `~/.local/state/sway.log`.
 
 ## Thumb Controls (The "uCommander")
 
-We introduced a modal menu system called **uCommander**. Instead of memorizing complex `Ctrl+Alt+Shift` combos, just tap the **Super (◆)** key:
+We introduced a modal menu system called **uCommander**. Instead of memorizing complex `Ctrl+Alt+Shift` combos, just tap **`Ctrl + Space`**:
 
-* **`◆ + Space`** -> Opens **uCommander** (Global Action Menu)
+* **`Ctrl + Space`** -> Opens **uCommander** (Global Action Menu)
     * `s` -> **System** (Wi-Fi, Audio, Bt)
     * `p` -> **Power** (Shutdown, Reboot)
     * `f` -> **Files** (Quick jump to dirs)
     * `a` -> **Apps** (Launcher)
-* **`◆ + Enter`** -> Spawn Terminal
-* **`◆ + Backspace`** -> Kill Window
-* **`◆ + D-Pad`** -> Move Focus
+    * `w` -> **Window** (Float, split, fullscreen, bar)
+* **`Alt + Enter`** -> Spawn Terminal
+* **`Alt + Backspace`** -> Kill Window
+* **`Alt + D-Pad`** -> Move Focus (`+ Shift` moves the window)
+* **`Alt + Tab`** -> Next workspace
+* **`Alt + D`** -> Fuzzel launcher
+* **`Alt + B`** -> Show/hide the status bar
+
+### Why Alt, and why Ctrl only for uCommander
+
+**Super is not a key on this machine** - it is `Fn` plus another key, a two-hand
+chord on a device you hold in two hands. So it is gone.
+
+Everything else sits on **`Alt`**, and only uCommander is on **`Ctrl + Space`**,
+the most reachable chord on the uConsole keyboard. This split is deliberate:
+Sway *grabs* a bound key, and the application under it never sees it again. Put
+the whole set on `Ctrl` and this being a terminal-first system stops being true
+- `Ctrl+D` no longer sends EOF to zsh, `Ctrl+B` no longer pages up in Helix,
+`Ctrl+Shift+C` no longer copies in foot. On `Alt` the only casualty is the
+emacs-style word motions (`Alt+b` / `Alt+f` / `Alt+d`) at the zsh prompt.
+
+`Ctrl + Space` itself is free: it sends `^@` (set-mark), which nothing in this
+userland binds.
+
+The modifier is one line - `set $mod Mod1` at the top of
+`dotfiles/.config/sway/config`. Swap it for `Mod4` if you ever add an external
+keyboard with a real Super key.
+
+## Status Bar
+
+Waybar sits at the top of the screen: workspaces and the focused window on the
+left, CPU / RAM / temperature / brightness / volume / Wi-Fi / battery / clock on
+the right, and a `≡` button on the far left that opens uCommander.
+
+Every module is built into waybar - no polling scripts - and every click lands
+in the TUI that owns it: network → `nmtui`, volume → `pulsemixer` (right-click;
+left-click mutes), CPU and RAM → `btop`. Scrolling over the brightness or
+volume module changes it.
+
+24 px is a lot on a 720 px-tall panel, so `Alt + B` sends waybar `SIGUSR1` and it
+disappears until you ask for it back. Sway starts it through
+`~/.local/bin/ubar`, which replaces any running instance - reloading the config
+never leaves you with two bars - and logs to `~/.local/state/waybar.log`.
+
+Colours live in `dotfiles/.config/waybar/style.css`: black, white, and the same
+`#ff0055` fuzzel and the zsh prompt use.
 
 ## HackerGadgets AIO v2 Support
 
@@ -153,7 +197,8 @@ packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
   .zshrc .zprofile
   .config/sway/config
-  .local/bin/ucommander
+  .config/waybar/config.jsonc  style.css
+  .local/bin/ucommander  ubar
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt
   etc/systemd/system/getty@tty1.service.d/autologin.conf.in

@@ -43,12 +43,13 @@ case "$CHOICE" in
         ;;
     w)
         # Windows
-        WIN=$(echo -e "f. Toggle Float\ns. Split Horizontal\nv. Split Vertical\nF. Fullscreen" | fuzzel -d $FUZZEL_ARGS -p "WINDOW > " | cut -d'.' -f1)
+        WIN=$(echo -e "f. Toggle Float\ns. Split Horizontal\nv. Split Vertical\nF. Fullscreen\nb. Toggle Bar" | fuzzel -d $FUZZEL_ARGS -p "WINDOW > " | cut -d'.' -f1)
         case "$WIN" in
             f) swaymsg floating toggle ;;
             s) swaymsg splith ;;
             v) swaymsg splitv ;;
             F) swaymsg fullscreen ;;
+            b) pkill -SIGUSR1 -x waybar ;;
         esac
         ;;
 esac

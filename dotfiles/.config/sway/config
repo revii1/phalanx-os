@@ -1,5 +1,11 @@
-# Modifier variable (Super / Windows Key)
-set $mod Mod4
+# Modifier variable (Alt).
+#
+# Not Super: on the uConsole keyboard Super only exists as Fn+something, which
+# is a two-hand chord - the opposite of what this machine is for. Not Control
+# either: sway grabs a bound key for good, so Ctrl+d would eat EOF in zsh,
+# Ctrl+b page-up in helix and Ctrl+Shift+c the copy in foot. Alt costs us only
+# the emacs word-motions (Alt+b/f/d) at the zsh prompt.
+set $mod Mod1
 
 # --- uCONSOLE DISPLAY ---
 # Display is natively portrait, rotate it by 90 degrees
@@ -19,13 +25,23 @@ output * bg #000000 solid_color
 # which is indistinguishable from a hung boot. Drop it if you prefer bare.
 exec foot
 
+# Status bar. Not a `bar { swaybar_command waybar }` block: launched that way
+# waybar ignores sway's bar modes, and we want SIGUSR1 toggling instead
+# ($mod+b). ubar replaces a running instance, so a reload leaves one bar.
+exec_always ~/.local/bin/ubar
+
 # --- UCOMMANDER (Key to the system) ---
-bindsym $mod+space exec ~/.local/bin/ucommander
+# The one binding that is not on $mod: Ctrl+Space is the single most reachable
+# chord on this keyboard, and it costs nothing (^@ / set-mark, which nothing
+# in this userland uses).
+bindsym Ctrl+space exec ~/.local/bin/ucommander
 
 # --- BASIC SHORTCUTS ---
 bindsym $mod+Return exec foot
 bindsym $mod+BackSpace kill
 bindsym $mod+d exec fuzzel | xargs swaymsg exec --
+# 24 px back for a full-height terminal - waybar hides/shows on SIGUSR1.
+bindsym $mod+b exec pkill -SIGUSR1 -x waybar
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit Sway?' -B 'Yes' 'swaymsg exit'
 
@@ -41,7 +57,7 @@ bindsym $mod+Shift+Down move down
 bindsym $mod+Shift+Up move up
 bindsym $mod+Shift+Right move right
 
-# Cycling workspaces (Super+Tab)
+# Cycling workspaces (Alt+Tab)
 bindsym $mod+Tab workspace next
 bindsym $mod+Shift+Tab workspace prev
 

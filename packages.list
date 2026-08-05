@@ -18,6 +18,9 @@ swayidle
 swaylock
 xwayland
 foot
+# waybar's modules cover battery/network/audio/backlight on their own; the
+# clicks they bind reach for foot, nmtui, pulsemixer, btop and brightnessctl,
+# all of which are already on this list.
 waybar
 fuzzel
 wl-clipboard
