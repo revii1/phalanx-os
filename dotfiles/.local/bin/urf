@@ -1,0 +1,229 @@
+#!/bin/bash
+#
+# Phalanx OS - AIO v2 radio control.
+#
+# The one place that knows how the HackerGadgets AIO v2 power rails are
+# switched and how the radios behind them are opened. The bar, uCommander and
+# the $mod+r binding all go through here, so "SDR on" means the same thing in
+# all three and there is one file to fix when it doesn't.
+#
+# The rails are GPIO lines, driven by aiov2_ctl (pinctrl underneath):
+#
+#     SDR  GPIO7    RTL-SDR, behind the board's internal USB hub
+#     LORA GPIO16   SX1262 on SPI1 - powering it also starts meshtasticd
+#     GPS  GPIO27   NMEA on the UART, read through gpsd
+#     USB  GPIO23   the internal hub itself
+#
+# aiov2_ctl is only installed by `./install.sh aio`, and only makes sense with
+# the board fitted. Without it every query here prints nothing - which is what
+# makes the bar modules and the uCommander entry disappear on a plain uConsole
+# instead of offering hardware that isn't there.
+#
+# Powering a rail is instant; the device behind it is not. Everything that
+# opens a radio waits for the hardware to actually show up, and gives up
+# loudly rather than dropping you into a program that will fail to connect.
+
+set -u
+
+RTL_PRESETS="\
+f. FM broadcast  100.7|-f 100.7M -M wbfm -s 200000 -r 48000|48000
+a. Airband AM    118.8|-f 118.8M -M am -s 22050 -l 0|22050
+n. 2m NFM       145.500|-f 145.500M -M fm -s 22050 -l 0|22050
+p. PMR446       446.006|-f 446.00625M -M fm -s 22050 -l 0|22050
+w. NOAA weather 162.400|-f 162.400M -M fm -s 22050 -l 0|22050
+c. Custom frequency (NFM)||22050"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# A terminal window is the only way to say anything on this system: there is no
+# notification daemon, and a script started from a keybinding has nowhere else
+# to put a message. Stderr goes to the sway log for the times you are on SSH.
+say() {
+    printf 'urf: %s\n' "$*" >&2
+    foot -e sh -c 'printf "\n  %s\n\n  [Enter] " "$1"; read -r _' urf "$*" >/dev/null 2>&1 || true
+}
+
+need_ctl() {
+    have aiov2_ctl && return 0
+    say "aiov2_ctl is not installed - run ./install.sh aio in the phalanx-os clone."
+    return 1
+}
+
+# Bare `aiov2_ctl` prints one "FEATURE: ON|OFF" line per rail, and nothing else.
+# That is the cheapest question it answers - `--status` adds battery telemetry
+# and a header we would only have to strip back off.
+state() {
+    have aiov2_ctl || return 1
+    aiov2_ctl 2>/dev/null |
+        awk -F': *' -v f="$1" '$1 == f { print $2; found = 1 } END { exit !found }'
+}
+
+is_on() { [ "$(state "$1" 2>/dev/null)" = ON ]; }
+
+# --------------------------------------------------------------------------
+# Waiting for hardware
+# --------------------------------------------------------------------------
+# The RTL-SDR hangs off the board's internal USB hub, so switching GPIO7 is the
+# start of an enumeration, not the end of one. Read the ids straight out of
+# sysfs - lsusb would mean pulling in usbutils for one line.
+sdr_present() {
+    local vid pid f
+    for f in /sys/bus/usb/devices/*/idVendor; do
+        [ -r "$f" ] || continue
+        read -r vid <"$f" || continue
+        [ "$vid" = "0bda" ] || continue
+        read -r pid <"${f%idVendor}idProduct" 2>/dev/null || continue
+        case "$pid" in 2832 | 2838) return 0 ;; esac
+    done
+    return 1
+}
+
+# meshtasticd owns the SX1262 and answers on the Meshtastic TCP API port; that
+# socket coming up is the real "the radio is ready" signal.
+mesh_ready() { (exec 3<>/dev/tcp/127.0.0.1/4403) 2>/dev/null; }
+
+# $1 predicate, $2 deadline in tenths of a second.
+wait_for() {
+    local i
+    for ((i = 0; i < $2; i++)); do
+        "$1" && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# --------------------------------------------------------------------------
+# Rails
+# --------------------------------------------------------------------------
+cmd_state() { state "$1"; }
+
+# What the bar shows: the rail's name while it is powered, nothing when it is
+# not. An empty string makes waybar hide the module, so the radio half of the
+# bar exists only on a machine that has radios, and only while they are drawing
+# current - which is the thing actually worth a slot on a 720p panel.
+cmd_bar() {
+    is_on "$1" && printf '%s\n' "${2:-$1}"
+    return 0
+}
+
+cmd_on()  { need_ctl && aiov2_ctl "$1" on; }
+cmd_off() { need_ctl && aiov2_ctl "$1" off; }
+
+cmd_toggle() {
+    need_ctl || return 1
+    if is_on "$1"; then aiov2_ctl "$1" off; else aiov2_ctl "$1" on; fi
+}
+
+cmd_status() {
+    need_ctl || return 1
+    foot -e sh -c 'aiov2_ctl --status; printf "\n[Enter] "; read -r _'
+}
+
+# --------------------------------------------------------------------------
+# Radios
+# --------------------------------------------------------------------------
+cmd_sdr() {
+    need_ctl || return 1
+    have rtl_fm || { say "rtl_fm is missing - apt install rtl-sdr (./install.sh aio does it)."; return 1; }
+
+    local pick args rate
+    pick="$(printf '%s\n' "$RTL_PRESETS" | cut -d'|' -f1 | fuzzel -d -p "SDR > ")"
+    [ -n "$pick" ] || return 0
+    args="$(printf '%s\n' "$RTL_PRESETS" | grep -F "$pick|" | cut -d'|' -f2)"
+    rate="$(printf '%s\n' "$RTL_PRESETS" | grep -F "$pick|" | cut -d'|' -f3)"
+
+    # Only ever switch off what this run switched on: someone may already be
+    # listening from another window, and the rail is shared.
+    local ours=0
+    is_on SDR || { aiov2_ctl SDR on; ours=1; }
+    if ! wait_for sdr_present 60; then
+        [ "$ours" = 1 ] && aiov2_ctl SDR off
+        say "No RTL-SDR appeared on the internal hub after 6 s.
+Check that the USB rail is on too (Radio > Rails > USB)."
+        return 1
+    fi
+
+    # The rail goes back off when you close the window. A receiver you forgot
+    # about is ~1 W, and this is a device that runs off two 18650s.
+    if [ -z "$args" ]; then
+        foot -e sh -c '
+            printf "\n  Frequency, e.g. 145.500M or 446006250: "
+            read -r freq
+            [ -n "$freq" ] || exit 0
+            rtl_fm -f "$freq" -M fm -s '"$rate"' -l 0 - | aplay -r '"$rate"' -f S16_LE -c 1'
+    else
+        # Word splitting on $args is the point - they are rtl_fm arguments.
+        # shellcheck disable=SC2086
+        foot -e sh -c 'rtl_fm '"$args"' - | aplay -r '"$rate"' -f S16_LE -c 1'
+    fi
+    [ "$ours" = 1 ] && aiov2_ctl SDR off
+    return 0
+}
+
+cmd_mesh() {
+    need_ctl || return 1
+    have meshtui || { say "meshtui is missing - run ./install.sh aio."; return 1; }
+
+    # aiov2_ctl starts meshtasticd itself when the LoRa rail comes up.
+    local ours=0
+    is_on LORA || { aiov2_ctl LORA on; ours=1; }
+
+    if ! wait_for mesh_ready 100; then
+        [ "$ours" = 1 ] && aiov2_ctl LORA off
+        say "meshtasticd is not answering on 127.0.0.1:4403.
+
+It is what drives the SX1262; without it the LoRa rail is just power.
+Install it and its AIO v2 pin map:  sudo aiov2_ctl --add-apps
+Then set your region once:          meshtastic --set lora.region EU_868"
+        return 1
+    fi
+
+    # Left powered on purpose: a mesh node that only runs while you are looking
+    # at it is not a node. Radio > Rails > LoRa turns it off.
+    foot -e meshtui -i 127.0.0.1
+}
+
+cmd_gps() {
+    need_ctl || return 1
+    local mon
+    for mon in gpsmon cgps; do have "$mon" && break; done
+    have "$mon" || { say "gpsd-clients is missing - run ./install.sh aio."; return 1; }
+
+    # Left powered when you close the monitor, like LoRa and unlike the SDR: a
+    # cold fix costs minutes, and throwing it away every time you close the
+    # window is how you end up never having a position.
+    is_on GPS || aiov2_ctl GPS on
+    # gpsd is socket-activated, so the first connection starts it.
+    foot -e "$mon"
+}
+
+# --------------------------------------------------------------------------
+usage() {
+    cat <<'EOF'
+Usage: urf <command> [feature]
+
+  state <F>      print ON or OFF for one rail
+  bar <F> [text] print text (default: the rail name) while it is powered
+  on|off <F>     switch a rail
+  toggle <F>     switch a rail the other way
+  status         aiov2_ctl --status in a terminal
+
+  sdr            pick a band, power the SDR, listen; rail off on exit
+  mesh           power LoRa, wait for meshtasticd, open meshtui
+  gps            power GPS, open gpsmon
+
+Features: SDR LORA GPS USB
+EOF
+}
+
+case "${1:-}" in
+    state | bar | on | off | toggle)
+        cmd="$1"
+        shift
+        [ $# -ge 1 ] || { usage >&2; exit 2; }
+        "cmd_$cmd" "$@"
+        ;;
+    status | sdr | mesh | gps) "cmd_$1" ;;
+    -h | --help | "") usage ;;
+    *) usage >&2; exit 2 ;;
+esac

@@ -25,12 +25,17 @@ waybar
 fuzzel
 wl-clipboard
 
+# --- Input ---
+# Sticky (one-shot) modifiers, at the evdev layer: the only way to get them
+# under Wayland, since sway has no AccessX. Config: system/etc/keyd/default.conf
+keyd
+
 # --- TUI userland ---
 btop
 brightnessctl
 pulsemixer
-# yazi and helix are NOT packaged in Debian trixie - installed from
-# upstream releases by scripts/chroot-setup.sh
+# yazi, helix and wlctl are NOT packaged in Debian trixie - installed from
+# upstream releases by install.sh (the `tools` stage)
 
 # --- yazi helpers (its upstream .deb pulls in ffmpeg + imagemagick +
 #     ghostscript as hard deps; we pick the light ones by hand instead) ---

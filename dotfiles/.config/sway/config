@@ -8,8 +8,23 @@
 set $mod Mod1
 
 # --- uCONSOLE DISPLAY ---
-# Display is natively portrait, rotate it by 90 degrees
+# The panel is wired portrait; the machine is held landscape. Sway rotates the
+# session, the console is rotated separately by fbcon=rotate:1 in cmdline.txt.
+#
+# Both connector names are listed because the panel is not always DSI-1 - which
+# of the two DSI outputs the ClockworkPi overlay lights up depends on the
+# compute module. A line for an output that does not exist costs nothing: sway
+# keeps it until something by that name shows up.
+#
+# If the screen comes up upside down, this is the one line to change - 90 and
+# 270 are the two possibilities, nothing else in the config depends on it.
+#
+# No `scale` on purpose. Scaling buys larger UI by throwing away resolution
+# (1.2 would leave 1066x600 of a 1280x720 panel) and blurs XWayland on top of
+# it. On a system where nearly every window is a terminal, the font size in
+# foot.ini and fuzzel.ini is the same knob without the cost.
 output DSI-1 transform 90
+output DSI-2 transform 90
 
 # --- LAYOUT ---
 # Tabs, not tiles. Two terminals side by side on a 1280x720 panel are two
@@ -61,6 +76,9 @@ bindsym Ctrl+space exec ~/.local/bin/ucommander
 bindsym $mod+Return exec foot
 bindsym $mod+BackSpace kill
 bindsym $mod+d exec fuzzel
+# Straight into the AIO v2 radios, skipping the top menu. Harmless without the
+# board: the menu tells you aiov2_ctl isn't installed instead of doing nothing.
+bindsym $mod+r exec ~/.local/bin/ucommander radio
 # 24 px back for a full-height terminal - waybar hides/shows on SIGUSR1.
 bindsym $mod+b exec pkill -SIGUSR1 -x waybar
 bindsym $mod+Shift+c reload
@@ -115,6 +133,15 @@ bindsym $mod+v split horizontal
 bindsym $mod+Shift+v layout tabbed
 
 # --- INPUT ---
+# Sticky modifiers are NOT set here. There is no xkb option for them - AccessX
+# sticky keys are an X server feature, and neither sway nor xkbcommon has an
+# equivalent, so an `xkb_options "misc:sticky_keys"` line would be a typo that
+# silently does nothing. keyd does it instead, one layer below the compositor:
+# /etc/keyd/default.conf, installed by ./install.sh system. Alt+Shift+Right is
+# three keys under one thumb there, or three taps in a row.
+#
+# keyd presents its own virtual keyboard, so this block still applies - it
+# matches type:keyboard, not a device name.
 input type:keyboard {
     xkb_layout pl
 }

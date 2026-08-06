@@ -61,6 +61,16 @@ window#waybar.empty #window {
 
 /* --- right --------------------------------------------------------- */
 
+/* The radio rails only render at all while they are powered, so they get the
+ * accent rather than the grey the passive readouts use: this is the one part
+ * of the bar that is telling you something is happening, not what a number is.
+ */
+#custom-sdr,
+#custom-lora {
+    color: #ff0055;
+    padding: 0 6px;
+}
+
 /* 6px, not 8: the word labels are wider than the glyphs they replaced, and
  * the window title in the centre is what pays for it. */
 #cpu,

@@ -7,57 +7,122 @@
 # They used to be a shell string expanded unquoted, which split the font name
 # across three arguments ("--font='JetBrainsMono", "Nerd", "Font:size=14'") -
 # fuzzel then drew a black screen with one oversized bar.
+#
+# Every menu is <letter>. <label>, and only the letter is read back: type the
+# letter or thumb down to the line, both work, and a menu never depends on
+# where an entry sits in the list.
+#
+# A submenu can be opened directly - `ucommander radio` is what $mod+r runs.
+# The menus stay reachable as one Ctrl+Space chain either way.
 
-MAIN_MENU="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
+menu() { echo -e "$2" | fuzzel -d -p "$1" | cut -d'.' -f1; }
 
-# Display menu and get selection
-CHOICE=$(echo -e "$MAIN_MENU" | fuzzel -d -p "≡ > " | cut -d'.' -f1)
+have() { command -v "$1" >/dev/null 2>&1; }
 
-case "$CHOICE" in
-    a) 
+# --- Files ------------------------------------------------------------------
+menu_files() {
+    case "$(menu "FILES > " "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)")" in
+        h) foot -e yazi ~ ;;
+        d) foot -e yazi ~/Downloads ;;
+        c) foot -e yazi ~/.config ;;
+        r) foot -e yazi / ;;
+    esac
+}
+
+# --- System -----------------------------------------------------------------
+# wlctl is the network TUI we install; nmtui stays on the menu because it ships
+# with NetworkManager itself and is the thing that still works when a hand-
+# installed binary doesn't.
+menu_system() {
+    case "$(menu "SYSTEM > " "n. Network (wlctl)\nw. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)")" in
+        n) if have wlctl; then foot -e wlctl; else foot -e nmtui; fi ;;
+        w) foot -e nmtui ;;
+        a) foot -e pulsemixer ;;
+        t) foot -e btop ;;
+    esac
+}
+
+# --- Power ------------------------------------------------------------------
+menu_power() {
+    case "$(menu "POWER > " "s. Shutdown\nr. Reboot\ne. Exit Sway")" in
+        s) systemctl poweroff ;;
+        r) systemctl reboot ;;
+        e) swaymsg exit ;;
+    esac
+}
+
+# --- Window -----------------------------------------------------------------
+menu_window() {
+    case "$(menu "WINDOW > " "f. Fullscreen\no. Float\nt. Fold into tabs\ns. Split beside\nh. Hide to scratchpad\np. Pull from scratchpad\nb. Toggle bar")" in
+        f) swaymsg fullscreen toggle ;;
+        o) swaymsg floating toggle ;;
+        t) swaymsg layout tabbed ;;
+        s) swaymsg split horizontal ;;
+        h) swaymsg move scratchpad ;;
+        p) swaymsg scratchpad show ;;
+        b) pkill -SIGUSR1 -x waybar ;;
+    esac
+}
+
+# --- Radio (AIO v2) ---------------------------------------------------------
+# Only offered when aiov2_ctl is installed, which only ./install.sh aio does.
+# Everything below is urf's job - see ~/.local/bin/urf for what each rail is.
+menu_rails() {
+    local key rail label state items=""
+    # Each line carries its own key, so the letters stay lowercase like every
+    # other menu here - a menu you need Shift for is a menu you need two hands
+    # for. The state is read fresh: this is the one menu whose labels are not
+    # constant, and "SDR [ON]" is the answer to the question that brought you.
+    while read -r key rail label; do
+        state="$(urf state "$rail")"
+        items="$items${items:+\n}$key. $label [${state:-?}]"
+    done <<'EOF'
+s SDR SDR
+l LORA LoRa
+g GPS GPS
+u USB USB-hub
+EOF
+    case "$(menu "RAILS > " "$items")" in
+        s) urf toggle SDR ;;
+        l) urf toggle LORA ;;
+        g) urf toggle GPS ;;
+        u) urf toggle USB ;;
+    esac
+}
+
+menu_radio() {
+    case "$(menu "RADIO > " "s. SDR listen\nl. LoRa mesh\ng. GPS monitor\nr. Rails (power)\ni. Status")" in
+        s) urf sdr ;;
+        l) urf mesh ;;
+        g) urf gps ;;
+        r) menu_rails ;;
+        i) urf status ;;
+    esac
+}
+
+# --- Main -------------------------------------------------------------------
+main_menu() {
+    local items="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
+    have aiov2_ctl && items="$items\nr. Radio"
+    case "$(menu "≡ > " "$items")" in
         # Applications. No `| xargs swaymsg exec --` here: without -d fuzzel is
         # in app mode and spawns the .desktop entry itself, printing nothing.
-        fuzzel
-        ;;
-    f) 
-        # Files (Quick shortcuts for Yazi)
-        LOC=$(echo -e "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)" | fuzzel -d -p "FILES > " | cut -d'.' -f1)
-        case "$LOC" in
-            h) foot -e yazi ~ ;;
-            d) foot -e yazi ~/Downloads ;;
-            c) foot -e yazi ~/.config ;;
-            r) foot -e yazi / ;;
-        esac
-        ;;
-    s)
-        # System utilities
-        SYS=$(echo -e "w. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)" | fuzzel -d -p "SYSTEM > " | cut -d'.' -f1)
-        case "$SYS" in
-            w) foot -e nmtui ;;
-            a) foot -e pulsemixer ;;
-            t) foot -e btop ;;
-        esac
-        ;;
-    p)
-        # Power
-        POW=$(echo -e "s. Shutdown\nr. Reboot\ne. Exit Sway" | fuzzel -d -p "POWER > " | cut -d'.' -f1)
-        case "$POW" in
-            s) systemctl poweroff ;;
-            r) systemctl reboot ;;
-            e) swaymsg exit ;;
-        esac
-        ;;
-    w)
-        # Windows
-        WIN=$(echo -e "f. Fullscreen\no. Float\nt. Fold into tabs\ns. Split beside\nh. Hide to scratchpad\np. Pull from scratchpad\nb. Toggle bar" | fuzzel -d -p "WINDOW > " | cut -d'.' -f1)
-        case "$WIN" in
-            f) swaymsg fullscreen toggle ;;
-            o) swaymsg floating toggle ;;
-            t) swaymsg layout tabbed ;;
-            s) swaymsg split horizontal ;;
-            h) swaymsg move scratchpad ;;
-            p) swaymsg scratchpad show ;;
-            b) pkill -SIGUSR1 -x waybar ;;
-        esac
-        ;;
+        a) fuzzel ;;
+        f) menu_files ;;
+        s) menu_system ;;
+        p) menu_power ;;
+        w) menu_window ;;
+        r) menu_radio ;;
+    esac
+}
+
+case "${1:-}" in
+    "")       main_menu ;;
+    files)    menu_files ;;
+    system)   menu_system ;;
+    power)    menu_power ;;
+    window)   menu_window ;;
+    radio)    menu_radio ;;
+    rails)    menu_rails ;;
+    *)        echo "usage: ucommander [files|system|power|window|radio|rails]" >&2; exit 2 ;;
 esac

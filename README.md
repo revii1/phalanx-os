@@ -31,8 +31,11 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Launcher** | **Fuzzel** | Minimalist, keyboard-centric application launcher. |
 | **Files** | **Yazi** | Blazing fast async file manager written in Rust. |
 | **Editor** | **Helix** | Modal editing modernized. Post-Vim. |
+| **Terminal** | **foot** | Wayland-native, starts instantly, and small enough to configure in one screen. |
 | **Audio** | **PipeWire** | With `pulsemixer` as the TUI mixer. |
-| **Network** | **NetworkManager** | With `nmtui` for easy Wi-Fi connections. |
+| **Network** | **NetworkManager** | `wlctl` for one-list Wi-Fi switching, `nmtui` as the fallback that ships with NM itself. |
+| **Keys** | **keyd** | One-shot modifiers, so no chord needs a second hand. |
+| **Radio** | **AIO v2** | Optional: RTL-SDR, LoRa and GPS on switchable rails. |
 
 ## Installation
 
@@ -95,15 +98,22 @@ re-run. Four stages, in order:
 | Stage | What |
 | :--- | :--- |
 | `packages` | `apt install` everything in `packages.list`. |
-| `tools` | **yazi**, **helix** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`. |
+| `tools` | **yazi**, **helix**, **wlctl** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. |
 | `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. |
-| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, service fixes, login shell → zsh, hardware groups. |
+| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, keyd sticky modifiers, service fixes, login shell → zsh, hardware groups. |
+
+And one stage that is **never** part of a default run:
+
+| Stage | What |
+| :--- | :--- |
+| `aio` | The HackerGadgets AIO v2 expansion - see below. It switches GPIO rails, claims the UART and turns off the CM5's internal RTC, all of which are only reasonable with the board actually fitted. |
 
 Run a single stage by naming it:
 
 ```bash
 ./install.sh dotfiles          # after adding new config files
-./install.sh tools --force     # reinstall yazi/helix/fonts at the pinned versions
+./install.sh tools --force     # reinstall yazi/helix/wlctl/fonts at the pinned versions
+./install.sh aio               # once, with the expansion board in
 ./install.sh --help
 ```
 
@@ -135,10 +145,37 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
     * `f` -> **Files** (Quick jump to dirs)
     * `a` -> **Apps** (Launcher)
     * `w` -> **Window** (Float, split, fullscreen, bar)
+    * `r` -> **Radio** (AIO v2: SDR, LoRa, GPS, power rails) - only with the board
 * **`Alt + Enter`** -> Spawn Terminal
 * **`Alt + Backspace`** -> Kill Window
 * **`Alt + D`** -> Fuzzel launcher
+* **`Alt + R`** -> Radio menu, straight to it
 * **`Alt + B`** -> Show/hide the status bar
+
+Every menu entry is `<letter>. <label>`, and only the letter is read back: type
+the letter or thumb down to the line, whichever your hand is already doing.
+Nothing depends on where an entry sits in the list.
+
+### Sticky modifiers: no chord needs two hands
+
+`Alt+Shift+Right` is three keys at once on a keyboard you are holding, which is
+the one thing this system is supposed to not ask of you. So modifiers are
+**one-shot**: tap `Alt`, tap `Shift`, tap `Right` - one finger, same result.
+Holding them still works exactly as before, so nothing you already know breaks;
+there is just a second way in.
+
+This is [keyd](https://github.com/rvaiya/keyd), configured in
+`system/etc/keyd/default.conf` and installed by the `system` stage. It remaps at
+the evdev layer, below the compositor, so it applies in Sway, in a TTY and
+inside every terminal program alike. It has to be there and not in the Sway
+config: sticky keys are an X11 AccessX feature, and neither Sway nor xkbcommon
+has an equivalent - an `xkb_options "misc:sticky_keys"` line looks right and
+does nothing at all.
+
+Right `Alt` is left alone on purpose: it is AltGr on the Polish layout, and an
+armed AltGr would turn the next letter into a diacritic. An accidental tap
+clears itself after 3 s, and `sudo systemctl stop keyd` puts the keyboard back
+exactly as it was.
 
 ## Navigation: the D-Pad is two axes
 
@@ -203,9 +240,13 @@ left, CPU / RAM / temperature / brightness / volume / Wi-Fi / battery / clock on
 the right, and a `≡` button on the far left that opens uCommander.
 
 Every module is built into waybar - no polling scripts - and every click lands
-in the TUI that owns it: network → `nmtui`, volume → `pulsemixer` (right-click;
-left-click mutes), CPU and RAM → `btop`. Scrolling over the brightness or
-volume module changes it.
+in the TUI that owns it: network → `wlctl` (`nmtui` if wlctl isn't installed),
+volume → `pulsemixer` (right-click; left-click mutes), CPU and RAM → `btop`.
+Scrolling over the brightness or volume module changes it.
+
+The only exception is the pair of AIO v2 radio indicators, and they earn it: a
+powered rail is current drawn and, for LoRa, a radio transmitting. They appear
+only while that is true, and only on a machine that has the board.
 
 24 px is a lot on a 720 px-tall panel, so `Alt + B` sends waybar `SIGUSR1` and it
 disappears until you ask for it back. Sway starts it through
@@ -215,17 +256,58 @@ never leaves you with two bars - and logs to `~/.local/state/waybar.log`.
 Colours live in `dotfiles/.config/waybar/style.css`: black, white, and the same
 `#ff0055` fuzzel and the zsh prompt use.
 
-## HackerGadgets AIO v2 Support
+## HackerGadgets AIO v2
 
-Out-of-the-box support for [HackerGadgets AIO v2](https://hackergadgets.com/) expansion, inherited from the ClockworkPi kernel and device-tree overlays in the base image:
-* Hardware formatted text rotation.
-* Expansion GPIO headers.
-* Hardware-accelerated rotation.
+The [AIO v2](https://hackergadgets.com/) board puts an RTL-SDR, a LoRa SX1262,
+a GPS, an RTC and a USB hub inside the uConsole, each on its own **GPIO power
+rail**. Nothing is powered until you ask for it, which is the only sane
+arrangement on a device running off two 18650s - and it means "open the SDR"
+has to mean "switch GPIO 7, wait for the dongle to enumerate, *then* start the
+receiver". That sequence is what `~/.local/bin/urf` exists for.
+
+It is an add-on kit, so it is an **opt-in stage**:
+
+```bash
+./install.sh aio       # only with the board fitted
+sudo reboot            # the SPI/UART/RTC overlays need one
+```
+
+| | |
+| :--- | :--- |
+| `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
+| `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
+| `meshtui` | LoRa chat, talking to `meshtasticd` over `127.0.0.1:4403`. |
+| `gpsd` | pointed at `/dev/ttyAMA0` (CM5) or `/dev/ttyS0` (CM4), whichever this machine has. |
+| `phalanx-aio.txt` | SPI1, the UART and the PCF85063A RTC, included from `config.txt`. Per-module, from HackerGadgets' own setup guide. |
+
+**`Ctrl+Space` → `Radio`, or `$mod+R`:**
+
+| | |
+| :--- | :--- |
+| `s` | **SDR listen** - pick a band, and the rail powers down again when you close the window |
+| `l` | **LoRa mesh** - `meshtui`, left running afterwards: a node that only lives while you watch it is not a node |
+| `g` | **GPS monitor** - `gpsmon`, also left running, because a cold fix costs minutes |
+| `r` | **Rails** - every rail with its current state, one tap to flip it |
+| `i` | **Status** - `aiov2_ctl --status`, including what the board is drawing |
+
+The bar grows an `SDR` / `LoRa` indicator **only while that rail is live** -
+they are the one thing on it that says something is *happening* rather than
+what a number is, and clicking one switches it off. On a uConsole without the
+board they never appear at all: `urf` prints nothing when `aiov2_ctl` is
+missing, waybar hides a custom module with empty output, and the `Radio` entry
+is added to uCommander only when the tool is there. The dotfiles are the same
+either way.
+
+**LoRa needs one more thing.** `meshtasticd` owns the SX1262 and knows its pin
+map; it is not packaged for this image. HackerGadgets install it (with their
+GUI apps) via `sudo aiov2_ctl --add-apps`, and a region has to be set once
+before the radio will transmit: `meshtastic --set lora.region EU_868`. Until
+then the LoRa entry says so instead of opening a client with nothing behind it.
 
 ## Repository Layout
 
 ```
-install.sh        the installer - packages | tools | dotfiles | system
+install.sh        the installer - packages | tools | dotfiles | system | aio
 tools/            host-side helpers (prepare-image.sh: fixes the base image)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
@@ -233,14 +315,37 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/sway/config
   .config/waybar/config.jsonc  style.css
   .config/fuzzel/fuzzel.ini
-  .local/bin/ucommander  ubar
+  .config/foot/foot.ini
+  .local/bin/ucommander  ubar  urf
 system/           files that need root, installed (not linked)
-  boot/firmware/phalanx.txt
+  boot/firmware/phalanx.txt       always
+  boot/firmware/phalanx-aio.txt   only ./install.sh aio
+  etc/keyd/default.conf           sticky modifiers
   etc/systemd/system/getty@tty1.service.d/autologin.conf.in
 ```
 
+Three scripts sit in `~/.local/bin`, and each one exists because more than one
+thing needs to agree about something:
+
+* **`ucommander`** - the menus. Also takes a submenu name (`ucommander radio`),
+  which is what `Alt+R` runs.
+* **`ubar`** - starts waybar, replacing any instance already running, so a
+  config reload never leaves you with two bars.
+* **`urf`** - the AIO v2 rails and the radios behind them. The bar, the menus
+  and the keybinding all go through it, so `SDR on` means one thing and there
+  is one file to fix when it doesn't.
+
 ### Customizing
 
+* **Screen upside down** -> `output DSI-1 transform 90` in the Sway config; 270
+  is the other possibility. Both DSI connectors are listed, because which one
+  the panel lands on depends on the compute module.
+* **Text too small / too large** -> `pixelsize` in
+  `.config/foot/foot.ini` and `.config/fuzzel/fuzzel.ini`. Pixels, not points,
+  and deliberately: this panel is ~290 DPI, and a point size sent through that
+  either fills the screen with 30 columns or shrinks to something unreadable.
+* **Sticky keys in the way** -> `system/etc/keyd/default.conf`, then
+  `./install.sh system`. `sudo systemctl stop keyd` disables them outright.
 * **Packages** -> add a line to `packages.list`, re-run `./install.sh packages`.
 * **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit. New
   files need one `./install.sh dotfiles` to get linked.

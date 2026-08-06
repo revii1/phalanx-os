@@ -19,6 +19,10 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 YAZI_VERSION="${YAZI_VERSION:-26.5.6}"
 HELIX_VERSION="${HELIX_VERSION:-25.07.1}"
 NERD_FONTS_VERSION="${NERD_FONTS_VERSION:-v3.5.0}"
+WLCTL_VERSION="${WLCTL_VERSION:-v0.1.9}"
+# AIO v2 only (the `aio` stage).
+MESHTUI_VERSION="${MESHTUI_VERSION:-0.13.0}"
+AIOV2_CTL_REF="${AIOV2_CTL_REF:-main}"
 
 FORCE=0
 BACKUP_SUFFIX="bak-$(date +%Y%m%d-%H%M%S)"
@@ -34,9 +38,13 @@ Usage: ./install.sh [options] [stage ...]
 
 Stages (default: all of them, in this order):
   packages   apt packages from packages.list
-  tools      yazi, helix, JetBrainsMono Nerd Font (upstream releases)
+  tools      yazi, helix, wlctl, JetBrainsMono Nerd Font (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
-  system     autologin, boot config, services, shell, groups
+  system     autologin, boot config, keyd, services, shell, groups
+
+Opt-in, never run by default:
+  aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, meshtui, gpsd, the
+             SPI/UART/RTC overlays. Only run this with the board fitted.
 
 Options:
   --force    reinstall the upstream tools even if the pinned version is there
@@ -44,6 +52,7 @@ Options:
 
 Examples:
   ./install.sh                 # full install
+  ./install.sh aio             # after fitting the AIO v2 expansion
   git pull && ./install.sh dotfiles
 EOF
 }
@@ -96,6 +105,32 @@ stage_tools() {
         rm -rf "$tmp"
     else
         info "helix $HELIX_VERSION already installed"
+    fi
+
+    # nmtui covers Wi-Fi, but it is a modal wizard: four screens and a lot of
+    # tabbing to switch network. wlctl is one list you arrow down. Both stay -
+    # nmtui ships with NetworkManager and still works when this doesn't.
+    local wlctl_url="https://github.com/aashish-thapa/wlctl/releases/download/${WLCTL_VERSION}/wlctl-aarch64-unknown-linux-musl"
+    local want have
+    want="$(curl -fsSL --retry 3 "$wlctl_url.sha256" 2>/dev/null | awk '{print $1}')"
+    have="$(sha256sum /usr/local/bin/wlctl 2>/dev/null | awk '{print $1}')"
+    if [ -z "$want" ]; then
+        warn "wlctl $WLCTL_VERSION: could not fetch the checksum - skipping"
+    elif [ "$FORCE" = 1 ] || [ "$want" != "$have" ]; then
+        info "wlctl $WLCTL_VERSION"
+        local tmp; tmp="$(mktemp -d)"
+        curl -fL --retry 3 --progress-bar -o "$tmp/wlctl" "$wlctl_url"
+        # Upstream publishes the hash next to the binary; the version is
+        # pinned above, so checking it is free and it is the only download
+        # here we can verify at all.
+        if [ "$(sha256sum "$tmp/wlctl" | awk '{print $1}')" = "$want" ]; then
+            sudo install -m 0755 "$tmp/wlctl" /usr/local/bin/wlctl
+        else
+            warn "wlctl $WLCTL_VERSION: checksum mismatch - not installed"
+        fi
+        rm -rf "$tmp"
+    else
+        info "wlctl $WLCTL_VERSION already installed"
     fi
 
     # Debian only ships the un-patched fonts-jetbrains-mono; waybar and the
@@ -196,6 +231,28 @@ stage_system() {
         warn "/boot/firmware not found - skipping boot config"
     fi
 
+    # --- sticky modifiers ----------------------------------------------------
+    # keyd remaps at the evdev layer, so this is a root-owned file rather than
+    # a dotfile, and it applies to the TTY as much as to sway.
+    if command -v keyd >/dev/null; then
+        if sudo_write /etc/keyd/default.conf "$(cat "$REPO_DIR/system/etc/keyd/default.conf")"; then
+            sudo systemctl enable keyd.service >/dev/null 2>&1 || true
+            sudo systemctl restart keyd.service >/dev/null 2>&1 || true
+            # A config keyd refuses to parse leaves the keyboard untouched
+            # rather than broken - but say so, or sticky keys just quietly
+            # never happen.
+            if systemctl is-active --quiet keyd.service; then
+                info "keyd: sticky modifiers active"
+            else
+                warn "keyd did not start - check: systemctl status keyd"
+            fi
+        else
+            info "keyd config already installed"
+        fi
+    else
+        warn "keyd not installed - no sticky modifiers (apt install keyd)"
+    fi
+
     # --- services ------------------------------------------------------------
     sudo systemctl enable NetworkManager.service >/dev/null 2>&1 || true
     # Fails after a 90 s timeout on a device with no network configured yet,
@@ -232,14 +289,150 @@ stage_system() {
             added+=("$g")
         fi
     done
-    [ ${#added[@]} -gt 0 ] && info "added to groups: ${added[*]}"
+    # An `if`, not `[ ... ] && info`: on the second run nothing is added, the
+    # test is the last command in the function, and under `set -e` its failure
+    # took the whole installer down one line before "Done."
+    if [ ${#added[@]} -gt 0 ]; then
+        info "added to groups: ${added[*]}"
+    else
+        info "groups already set"
+    fi
+}
+
+# --------------------------------------------------------------------------
+# HackerGadgets AIO v2 (opt-in)
+# --------------------------------------------------------------------------
+# Never part of a default run. The board is an add-on kit, and this stage
+# switches GPIO rails, takes over the UART and disables the CM5's own RTC -
+# all reasonable with the expansion fitted, none of it reasonable without.
+#
+# The dotfiles ship the integration either way: `urf` and the bar's radio
+# modules print nothing when aiov2_ctl is missing, so a plain uConsole shows
+# no radio UI at all and this stage is what lights it up.
+stage_aio() {
+    log "HackerGadgets AIO v2"
+
+    # rtl-sdr brings the udev rules and the modprobe blacklist that keep the
+    # kernel's DVB driver off the dongle; alsa-utils/pipewire-alsa are what
+    # let `rtl_fm | aplay` reach the speaker through PipeWire.
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        python3 rtl-sdr alsa-utils pipewire-alsa gpsd gpsd-clients
+
+    # aiov2_ctl drives the rails with pinctrl, which is not a Debian package -
+    # it comes from raspi-utils in the Raspberry Pi archive, which a pi-gen
+    # based image like this one already has configured.
+    if ! command -v pinctrl >/dev/null; then
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y raspi-utils >/dev/null 2>&1 ||
+            warn "no pinctrl and no raspi-utils to install it - aiov2_ctl cannot switch rails"
+    fi
+
+    # --- aiov2_ctl -----------------------------------------------------------
+    # Cloned into $HOME, not /opt: its own --update runs git as the invoking
+    # user (by design) and escalates only for the install step.
+    local src="$HOME/.local/src/aiov2_ctl"
+    if [ -d "$src/.git" ]; then
+        git -C "$src" fetch --quiet origin && git -C "$src" checkout --quiet "$AIOV2_CTL_REF" &&
+            git -C "$src" pull --quiet --ff-only || warn "could not update $src"
+    else
+        mkdir -p "$(dirname "$src")"
+        git clone --quiet https://github.com/hackergadgets/aiov2_ctl.git "$src"
+        git -C "$src" checkout --quiet "$AIOV2_CTL_REF"
+    fi
+    # --install copies itself to /usr/local/bin and enables the service that
+    # restores the rails' boot state. It wants to be run from the checkout:
+    # that is where it records the path its own --update will pull into.
+    if ( cd "$src" && sudo python3 ./aiov2_ctl.py --install >/dev/null ); then
+        info "aiov2_ctl installed (source: $src)"
+    else
+        warn "aiov2_ctl --install failed - the radio menus will stay hidden"
+    fi
+
+    # --- meshtui -------------------------------------------------------------
+    if [ "$FORCE" = 1 ] || [ "$(dpkg-query -W -f='${Version}' meshtui 2>/dev/null)" != "$MESHTUI_VERSION" ]; then
+        info "meshtui $MESHTUI_VERSION"
+        local tmp; tmp="$(mktemp -d)"
+        if curl -fL --retry 3 --progress-bar -o "$tmp/meshtui.deb" \
+            "https://github.com/PeterGrace/meshtui/releases/download/v${MESHTUI_VERSION}/meshtui_${MESHTUI_VERSION}_arm64.deb"; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/meshtui.deb"
+        else
+            warn "meshtui $MESHTUI_VERSION could not be downloaded"
+        fi
+        rm -rf "$tmp"
+    else
+        info "meshtui $MESHTUI_VERSION already installed"
+    fi
+
+    # --- gpsd ----------------------------------------------------------------
+    # The GPS is a plain NMEA serial device, and which serial device it is
+    # depends on the compute module (HackerGadgets' guide: ttyS0 on CM4,
+    # ttyAMA0 on CM5). USBAUTO stays off - the AIO's GPS is not USB, and
+    # hotplugging every USB serial adapter into gpsd is not what we want.
+    # Decided on the SoC, not the model string: ClockworkPi's device tree names
+    # the machine after the case it is in, so "uConsole" is what /model says on
+    # both modules. bcm2712 is CM5/Pi 5, bcm2711 is CM4.
+    local model compat gps_dev
+    model="$(cat /proc/device-tree/model 2>/dev/null | tr -d '\0' || true)"
+    compat="$(cat /proc/device-tree/compatible 2>/dev/null | tr -d '\0' || true)"
+    case "$compat$model" in
+        *bcm2712* | *"Compute Module 5"* | *CM5*) gps_dev=/dev/ttyAMA0 ;;
+        *) gps_dev=/dev/ttyS0 ;;
+    esac
+    if sudo_write /etc/default/gpsd "$(cat <<EOF
+# Written by Phalanx OS (./install.sh aio) for: ${model:-unknown model}
+START_DAEMON="true"
+USBAUTO="false"
+DEVICES="$gps_dev"
+GPSD_OPTIONS="-n"
+EOF
+    )"; then
+        sudo systemctl enable gpsd.socket >/dev/null 2>&1 || true
+        sudo systemctl restart gpsd.socket >/dev/null 2>&1 || true
+        info "gpsd -> $gps_dev"
+    else
+        info "gpsd already pointed at $gps_dev"
+    fi
+
+    # --- boot config ---------------------------------------------------------
+    # Same trick as phalanx.txt: a separate include, so removing the board is
+    # deleting one line. Skipped when the buses are already configured, which
+    # is what the vendor's own board package or a hand-edited config.txt would
+    # have done - a second dtoverlay for the same device is not harmless.
+    if [ -d /boot/firmware ]; then
+        sudo install -m 0644 "$REPO_DIR/system/boot/firmware/phalanx-aio.txt" /boot/firmware/phalanx-aio.txt
+        if grep -q '^include phalanx-aio.txt' /boot/firmware/config.txt; then
+            info "config.txt already includes phalanx-aio.txt"
+        elif grep -qE '^\s*dtoverlay=(spi1-1cs|i2c-rtc)' /boot/firmware/config.txt; then
+            warn "config.txt already sets up SPI1/RTC - not adding phalanx-aio.txt"
+            warn "compare it against /boot/firmware/phalanx-aio.txt by hand"
+        else
+            printf '\ninclude phalanx-aio.txt\n' | sudo tee -a /boot/firmware/config.txt >/dev/null
+            info "config.txt now includes phalanx-aio.txt (reboot to apply)"
+        fi
+    else
+        warn "/boot/firmware not found - skipping AIO boot config"
+    fi
+
+    cat <<'EOF'
+
+    The radios are on Ctrl+Space > Radio, or $mod+r.
+
+    LoRa additionally needs meshtasticd, which owns the SX1262 and knows its
+    pin map. It is not packaged for this image; HackerGadgets install it with
+
+        sudo aiov2_ctl --add-apps        (also pulls their GUI apps)
+
+    and it needs a region set once before it will transmit:
+
+        meshtastic --set lora.region EU_868
+
+EOF
 }
 
 # --------------------------------------------------------------------------
 STAGES=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        packages|tools|dotfiles|system) STAGES+=("$1") ;;
+        packages|tools|dotfiles|system|aio) STAGES+=("$1") ;;
         --force) FORCE=1 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown argument: $1" ;;

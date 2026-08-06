@@ -14,6 +14,8 @@
     "modules-left": ["custom/menu", "sway/workspaces", "sway/mode"],
     "modules-center": ["sway/window"],
     "modules-right": [
+        "custom/sdr",
+        "custom/lora",
         "cpu",
         "memory",
         "temperature",
@@ -30,6 +32,29 @@
         "format": "≡",
         "tooltip": false,
         "on-click": "~/.local/bin/ucommander"
+    },
+
+    // The only scripted modules on this bar, and the exception earns itself:
+    // an AIO v2 rail that is on costs real current and, for LoRa, is a radio
+    // that transmits. `urf bar` prints the name while the rail is powered and
+    // nothing otherwise - and waybar hides a custom module with empty output,
+    // so these appear only on a machine that has the board, only while the
+    // radio is live. A click switches the rail off again.
+    //
+    // 15 s: this reads four GPIO levels through pinctrl, and a rail does not
+    // change state unless something here changed it.
+    "custom/sdr": {
+        "exec": "~/.local/bin/urf bar SDR",
+        "interval": 15,
+        "on-click": "~/.local/bin/urf toggle SDR",
+        "tooltip": false
+    },
+
+    "custom/lora": {
+        "exec": "~/.local/bin/urf bar LORA LoRa",
+        "interval": 15,
+        "on-click": "~/.local/bin/urf toggle LORA",
+        "tooltip": false
     },
 
     "sway/workspaces": {
@@ -99,7 +124,9 @@
         "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}",
         "tooltip-format-disconnected": "offline",
-        "on-click": "foot -e nmtui"
+        // wlctl if the `tools` stage got it, nmtui - which ships with
+        // NetworkManager - if it didn't.
+        "on-click": "foot -e sh -c 'command -v wlctl >/dev/null && exec wlctl; exec nmtui'"
     },
 
     "battery": {

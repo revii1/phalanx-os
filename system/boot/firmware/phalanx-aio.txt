@@ -1,0 +1,33 @@
+# --- Phalanx OS: HackerGadgets AIO v2 ---
+# Included from the end of config.txt by `./install.sh aio`, and only by it -
+# a uConsole without the expansion has no reason to carry any of this.
+#
+# Values are HackerGadgets' own, from the AIO v1/V2 setup guide. They differ
+# per compute module, which is why the filters below exist: the firmware
+# applies a section only on the model it names.
+#
+#   RTC   PCF85063A on i2c. On CM5 it replaces the module's own RTC (rtc=off)
+#         and lives on the i2c bus behind the DSI connector.
+#   GPS   NMEA on the UART - /dev/ttyS0 on CM4, /dev/ttyAMA0 on CM5. The
+#         installer points gpsd at whichever one this machine has.
+#   LoRa  SX1262 on SPI1-CE0. meshtasticd drives it.
+#
+# Powering any of them is still a GPIO rail: see `urf` and aiov2_ctl. This file
+# only makes the buses exist.
+
+[cm4]
+dtparam=i2c_arm=on
+dtoverlay=i2c-rtc,pcf85063a
+enable_uart=1
+dtparam=spi=on
+dtoverlay=spi1-1cs
+
+[cm5]
+dtparam=rtc=off
+dtoverlay=i2c-rtc,pcf85063a,i2c_csi_dsi0
+dtparam=uart0
+dtoverlay=spi1-1cs
+
+# Leave the filter open again - config.txt conditionals carry across includes,
+# and anything appended after this would otherwise be CM5-only.
+[all]
