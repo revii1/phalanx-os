@@ -7,8 +7,11 @@
 {
     "layer": "top",
     "position": "top",
-    // 24px of 720 is the most we can justify on this screen.
-    "height": 24,
+    // 32px, up from 24, because the font went from 12px to 18px and 18px of
+    // text needs ~24px of line box. 32 of 720 is 4.4% of the screen - a lot,
+    // paid for by a bar you can read at arm's length without leaning in, and
+    // Alt+B takes it all back when you want the rows.
+    "height": 32,
     "spacing": 0,
 
     "modules-left": ["custom/menu", "sway/workspaces", "sway/mode"],
@@ -29,7 +32,7 @@
     // The bar's own uCommander button - the same menu as Ctrl+Space, for
     // when the trackball is already in your thumb.
     "custom/menu": {
-        "format": "≡",
+        "format": "󰍜",
         "tooltip": false,
         "on-click": "~/.local/bin/ucommander"
     },
@@ -74,20 +77,32 @@
         "tooltip": false
     },
 
-    // Labels are words, not glyphs, on purpose. The icon sets everyone puts
-    // here live in the Private Use Area: without JetBrainsMono Nerd Font they
-    // render as nothing at all, and a bar of bare percentages tells you
-    // neither what broke nor what the number means. Words survive any font.
+    // Glyphs, not words - the opposite of what this file used to say, and it
+    // is the reason that changed rather than the taste. The worry was that a
+    // bar of Private Use Area icons renders as nothing at all when the font is
+    // missing; but install.sh pins JetBrainsMono Nerd Font v3.5.0 and installs
+    // it in the same run as waybar, so it is not missing. Every codepoint
+    // below was checked against that exact release, and each is one cell wide.
+    //
+    // They pay for half of the larger font, not all of it. Measured at the
+    // real advance widths: the right-hand group was 470px at 12px with words,
+    // would have been 690px at 18px with words, and is 582px at 18px with
+    // these. The window title keeps 560px of the 1280 - down from 710px, and
+    // still more than the 432px its max-length of 40 can use.
+    //
+    // If you ever run install.sh without its `tools` stage, this is the file
+    // that turns into boxes.
     "cpu": {
         "interval": 5,
-        "format": "CPU {usage}%",
+        "format": "󰘚 {usage}%",
+        "tooltip-format": "CPU {usage}%",
         "on-click": "foot -e btop"
     },
 
     "memory": {
         "interval": 5,
-        "format": "RAM {percentage}%",
-        "tooltip-format": "{used:0.1f}G / {total:0.1f}G",
+        "format": "󰍛 {percentage}%",
+        "tooltip-format": "RAM {used:0.1f}G / {total:0.1f}G",
         "on-click": "foot -e btop"
     },
 
@@ -96,21 +111,26 @@
         "thermal-zone": 0,
         "interval": 5,
         "critical-threshold": 75,
-        "format": "{temperatureC}°C"
+        "format": "󰔏 {temperatureC}°",
+        "tooltip-format": "CPU {temperatureC}°C"
     },
 
     "backlight": {
         // brightnessctl goes through logind, so the autologin session on tty1
         // is allowed to write the panel brightness without root.
-        "format": "LCD {percent}%",
+        "format": "󰃞 {percent}%",
+        "tooltip-format": "Backlight {percent}%",
         "on-scroll-up": "brightnessctl set 5%+",
         "on-scroll-down": "brightnessctl set 5%-"
     },
 
     "pulseaudio": {
-        "format": "VOL {volume}%",
-        "format-muted": "VOL mute",
-        "format-bluetooth": "BT {volume}%",
+        "format": "󰕾 {volume}%",
+        // No number when muted: the number would be the volume it will come
+        // back to, which is not what you are asking when you look.
+        "format-muted": "󰖁",
+        "format-bluetooth": "󰂯 {volume}%",
+        "tooltip-format": "{desc} - {volume}%",
         // wpctl ships with wireplumber; pactl would mean pulseaudio-utils.
         "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
         "on-click-right": "foot -e pulsemixer"
@@ -118,9 +138,9 @@
 
     "network": {
         "interval": 10,
-        "format-wifi": "WIFI {signalStrength}%",
-        "format-ethernet": "LAN",
-        "format-disconnected": "NET --",
+        "format-wifi": "󰖩 {signalStrength}%",
+        "format-ethernet": "󰈀",
+        "format-disconnected": "󰖪",
         "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}",
         "tooltip-format-disconnected": "offline",
@@ -137,17 +157,20 @@
             "warning": 20,
             "critical": 10
         },
-        "format": "BAT {capacity}%",
-        // The + is the charging tell - no glyph needed to read it.
-        "format-charging": "BAT +{capacity}%",
-        "format-plugged": "BAT ={capacity}%",
-        "tooltip-format": "{timeTo}"
+        "format": "󰁹 {capacity}%",
+        "format-charging": "󰂄 {capacity}%",
+        "format-plugged": "󰚥 {capacity}%",
+        // The one module that gets its own glyph per state rather than only a
+        // colour: "nearly flat" is worth reading from across the room, and a
+        // red battery and a red temperature look the same at a glance.
+        "format-critical": "󰂃 {capacity}%",
+        "tooltip-format": "{capacity}% - {timeTo}"
     },
 
     "clock": {
         "interval": 30,
-        "format": "{:%H:%M}",
-        "format-alt": "{:%a %d.%m}",
+        "format": "󰥔 {:%H:%M}",
+        "format-alt": "󰃭 {:%a %d.%m}",
         "tooltip-format": "<tt>{calendar}</tt>"
     }
 }

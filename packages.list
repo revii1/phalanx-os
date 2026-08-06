@@ -34,6 +34,9 @@ keyd
 btop
 brightnessctl
 pulsemixer
+# Prompt. In trixie, so no upstream download - one apt line and it gets
+# security updates like everything else. Config: dotfiles/.config/starship.toml
+starship
 # yazi, helix and wlctl are NOT packaged in Debian trixie - installed from
 # upstream releases by install.sh (the `tools` stage)
 

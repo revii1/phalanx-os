@@ -7,7 +7,11 @@
 
 * {
     font-family: "JetBrainsMono Nerd Font", monospace;
-    font-size: 12px;
+    /* 18px, up from 12. The panel is ~290 DPI: 12px there is about 1 mm of
+     * cap height, which is legible on a desk monitor and not on something you
+     * hold. The glyphs in config.jsonc are what make it fit - each is one
+     * cell, three narrower than the word it replaced. */
+    font-size: 18px;
     /* GTK draws a 1px focus ring on hover otherwise. */
     border: none;
     border-radius: 0;
@@ -24,11 +28,11 @@ window#waybar {
 
 #custom-menu {
     color: #ff0055;
-    padding: 0 8px;
+    padding: 0 10px;
 }
 
 #workspaces button {
-    padding: 0 6px;
+    padding: 0 8px;
     color: #666666;
     background: transparent;
 }
@@ -68,11 +72,12 @@ window#waybar.empty #window {
 #custom-sdr,
 #custom-lora {
     color: #ff0055;
-    padding: 0 6px;
+    padding: 0 8px;
 }
 
-/* 6px, not 8: the word labels are wider than the glyphs they replaced, and
- * the window title in the centre is what pays for it. */
+/* Back to 8px. This said "6px, not 8: the word labels are wider than the
+ * glyphs they replaced, and the window title pays for it" - the words are
+ * gone, so the padding they were borrowed from goes back. */
 #cpu,
 #memory,
 #temperature,
@@ -81,7 +86,7 @@ window#waybar.empty #window {
 #network,
 #battery,
 #clock {
-    padding: 0 6px;
+    padding: 0 8px;
     color: #ffffff;
 }
 
@@ -93,7 +98,7 @@ window#waybar.empty #window {
 
 #clock {
     color: #ff0055;
-    padding-right: 10px;
+    padding-right: 12px;
 }
 
 /* --- states -------------------------------------------------------- */

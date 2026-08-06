@@ -28,6 +28,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **WM** | **Sway** | Wayland-native, lightweight, rock-solid tiling. |
 | **Bar** | **Waybar** | 24 px of battery, signal, brightness and load. Toggles away with `Alt + B`. |
 | **Shell** | **Zsh** | Configured for speed. |
+| **Prompt** | **Starship** | One line, ASCII markers, and only the modules this machine has a use for. |
 | **Launcher** | **Fuzzel** | Minimalist, keyboard-centric application launcher. |
 | **Files** | **Yazi** | Blazing fast async file manager written in Rust. |
 | **Editor** | **Helix** | Modal editing modernized. Post-Vim. |
@@ -134,6 +135,13 @@ doesn't do:
 
 If Sway ever fails to start, `.zprofile` deliberately does not `exec` it: you
 get a shell on tty1 and the reason in `~/.local/state/sway.log`.
+
+**`PATH` is set in `.zshenv`, not `.zshrc`**, and that is load-bearing. zsh
+reads `.zshenv` → `.zprofile` → `.zshrc`, and `.zprofile` is what starts Sway -
+so a `PATH` exported from `.zshrc` lands *after* the compositor already has its
+environment. Everything Sway spawns (waybar, the menus, anything they launch)
+would then run without `~/.local/bin` on `PATH`. That failure is invisible: the
+menu opens, the entry highlights, and nothing happens.
 
 ## Thumb Controls (The "uCommander")
 
@@ -262,6 +270,36 @@ The modifier is one line - `set $mod Mod1` at the top of
 `dotfiles/.config/sway/config`. Swap it for `Mod4` if you ever add an external
 keyboard with a real Super key.
 
+## The Prompt
+
+One line, because a two-line prompt costs a row of output per command and there
+are 33 of them. `~/.config/starship.toml` lists the modules explicitly, which is
+also the only performance tuning it needs: the forty-odd starship knows about
+and this file does not name - every language runtime, cloud provider and package
+manager - are never evaluated at all.
+
+```
+~/phalanx-os main *? 5s 130 >
+ path        branch          |  |  |
+                    changes -+  |  +- exit code, when it isn't 0
+                       how long -+     ("130" is Ctrl+C, "127" a typo)
+```
+
+Markers are ASCII and colours are palette *names*, not hex. Both for the same
+reason: zsh is the login shell on every TTY, not just inside foot, and the
+console font has no Private Use Area - a Nerd Font glyph there is a blank box.
+Naming the colours means they resolve through
+`.config/foot/foot.ini`, where `red` is already the `#ff0055` used everywhere
+else; retheme the terminal and the prompt follows.
+
+Battery appears below 20%. The bar is not always there - `Alt + B` hides it, a
+TTY never had one - and on a device you are holding that stops being a detail.
+
+`.zshrc` keeps the old hand-written prompt as a fallback for when starship is
+missing: `install.sh dotfiles` can run before `packages` has succeeded, and a
+shell that comes up bare because one binary is absent is a bad place to be on a
+machine whose only other terminal is that one.
+
 ## Status Bar
 
 Waybar sits at the top of the screen: workspaces and the focused window on the
@@ -271,7 +309,20 @@ the right, and a `≡` button on the far left that opens uCommander.
 Every module is built into waybar - no polling scripts - and every click lands
 in the TUI that owns it: network → `wlctl` (`nmtui` if wlctl isn't installed),
 volume → `pulsemixer` (right-click; left-click mutes), CPU and RAM → `btop`.
-Scrolling over the brightness or volume module changes it.
+Scrolling over the brightness or volume module changes it. Hovering a module
+gives you the word back as a tooltip.
+
+Labels are Nerd Font glyphs at **18px in a 32px bar**. The panel is ~290 DPI,
+where the old 12px was about a millimetre of cap height - fine on a monitor,
+not on something you hold. The icons pay for half of that increase and the
+screen pays for the rest: measured at real advance widths, the right-hand group
+was 470px with words at 12px, would be 690px with words at 18px, and is 582px
+as it stands. Every codepoint was checked against the pinned
+JetBrainsMono Nerd Font release, so if you run `install.sh` without its `tools`
+stage, this is the thing that turns into boxes.
+
+The `SDR` / `LoRa` indicators stay **words**. Which radio is powered up is the
+one reading on this bar you should not have to infer from a picture.
 
 The only exception is the pair of AIO v2 radio indicators, and they earn it: a
 powered rail is current drawn and, for LoRa, a radio transmitting. They appear
@@ -340,11 +391,12 @@ install.sh        the installer - packages | tools | dotfiles | system | aio
 tools/            host-side helpers (prepare-image.sh: fixes the base image)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
-  .zshrc .zprofile
+  .zshenv .zshrc .zprofile
   .config/sway/config
   .config/waybar/config.jsonc  style.css
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
+  .config/starship.toml
   .local/bin/ucommander  ubar  urf  uhelp
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always

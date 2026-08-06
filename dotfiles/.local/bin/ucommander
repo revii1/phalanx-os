@@ -19,6 +19,16 @@ menu() { echo -e "$2" | fuzzel -d -p "$1" | cut -d'.' -f1; }
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# Our own siblings are called by path, never by name. Everything that starts
+# this script - sway, waybar, the bar's menu button - reaches it by its full
+# path, and the session they run in is not guaranteed to have ~/.local/bin on
+# PATH at all. Calling `urf` by name is then a no-op you cannot see: the menu
+# still opens, the entry still highlights, and nothing happens. Resolving next
+# to this file works whether it is the symlink in ~/.local/bin or the copy in
+# the clone.
+BIN="$(cd "$(dirname "$0")" && pwd)"
+urf() { "$BIN/urf" "$@"; }
+
 # --- Files ------------------------------------------------------------------
 menu_files() {
     case "$(menu "FILES > " "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)")" in
@@ -120,7 +130,7 @@ main_menu() {
     esac
 }
 
-show_help() { foot --app-id=phalanx-help -e uhelp; }
+show_help() { foot --app-id=phalanx-help -e "$BIN/uhelp"; }
 
 case "${1:-}" in
     "")       main_menu ;;

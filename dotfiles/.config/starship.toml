@@ -1,0 +1,104 @@
+# Phalanx OS - starship
+#
+# Three constraints, and every choice below falls out of one of them.
+#
+# 1. The terminal is 118 columns and 33 rows (1280x720 at pixelsize 18). A
+#    two-line prompt costs a row of output per command, so this is one line
+#    and `add_newline` is off. Paths are truncated rather than allowed to
+#    push the cursor to the far side of the screen.
+#
+# 2. It must be fast. `format` lists the modules explicitly, which means the
+#    forty-odd it does not list - every language runtime, cloud provider and
+#    package manager starship knows - are never evaluated at all. That is the
+#    whole optimisation; nothing else here costs measurable time.
+#
+# 3. It has to render on the bare console too. zsh is the login shell on every
+#    TTY, not just inside foot, and the console font has no Private Use Area:
+#    a Nerd Font glyph there is a blank box. So the markers are ASCII, and
+#    colour does the work that icons usually do.
+#
+# The colours are palette names, not hex, on purpose - they resolve through
+# foot's palette in .config/foot/foot.ini, where "red" is already the #ff0055
+# this system uses everywhere. Change it there and the prompt follows.
+
+add_newline = false
+
+format = "$username$hostname$directory$git_branch$git_status$cmd_duration$battery$status$character"
+
+# Both of these hide themselves on the local machine and appear over SSH,
+# which is the only time the answer to "which box is this?" is not obvious.
+[username]
+show_always = false
+style_user = "red"
+style_root = "bold red"
+format = "[$user]($style)@"
+
+[hostname]
+ssh_only = true
+style = "white"
+format = "[$hostname]($style) "
+
+[directory]
+style = "cyan"
+truncation_length = 3
+truncate_to_repo = true
+truncation_symbol = ".../"
+format = "[$path]($style)[$read_only]($read_only_style) "
+read_only = " ro"
+read_only_style = "yellow"
+
+[git_branch]
+# No symbol: the branch is the only yellow thing on the line, which is enough
+# to tell it from the path without spending a glyph on saying so.
+symbol = ""
+style = "yellow"
+format = "[$branch]($style) "
+
+[git_status]
+style = "red"
+# The parentheses are a conditional group, and both halves of this matter:
+# without the trailing space a dirty repo renders "*?>", with a plain trailing
+# space a clean one renders "main  >". The group is dropped whole - literal
+# space included - when every variable inside it is empty, which is the only
+# construct that gets both cases right.
+format = "([$all_status$ahead_behind]($style) )"
+conflicted = "!"
+ahead = ">${count}"
+behind = "<${count}"
+diverged = "<>"
+up_to_date = ""
+untracked = "?"
+stashed = "$"
+modified = "*"
+staged = "+"
+renamed = "r"
+deleted = "x"
+
+[cmd_duration]
+# Anything under two seconds you watched happen.
+min_time = 2000
+style = "bright-black"
+format = "[$duration]($style) "
+
+# The bar is not always there - Alt+B hides it, and a TTY never had one. Below
+# 20% that stops being a detail on a machine you are holding.
+[battery]
+format = "[$symbol$percentage]($style) "
+full_symbol = ""
+charging_symbol = "+"
+discharging_symbol = "bat "
+
+[[battery.display]]
+threshold = 20
+style = "bold red"
+
+# The exit code itself, not a differently coloured prompt: "127" tells you it
+# was a typo and "130" that you pressed Ctrl+C, and neither is a shade of red.
+[status]
+disabled = false
+style = "bold yellow"
+format = "[$status]($style) "
+
+[character]
+success_symbol = "[>](red)"
+error_symbol = "[>](red)"
