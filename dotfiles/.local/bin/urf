@@ -85,6 +85,72 @@ sdr_present() {
 # socket coming up is the real "the radio is ready" signal.
 mesh_ready() { (exec 3<>/dev/tcp/127.0.0.1/4403) 2>/dev/null; }
 
+# --------------------------------------------------------------------------
+# Which node meshtui talks to
+# --------------------------------------------------------------------------
+# meshtui has no config file. Given neither -i nor -s it prints one line and
+# exits, so the connection has to come from somewhere every single time - and
+# typing it every time is exactly what a menu entry is supposed to remove.
+#
+# So it is worked out once and written down. The file is generated, not shipped
+# with the dotfiles: which node you talk to is a property of this machine and
+# the hardware plugged into it, not of Phalanx. Delete it, or use
+# `urf mesh-target`, to be asked again.
+MESH_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/phalanx/mesh.conf"
+
+mesh_load() {
+    # shellcheck source=/dev/null
+    [ -r "$MESH_CONF" ] && . "$MESH_CONF" && [ -n "${MESH_ARGS:-}" ]
+}
+
+mesh_save() {
+    mkdir -p "$(dirname "$MESH_CONF")"
+    cat >"$MESH_CONF" <<EOF
+# Phalanx OS - how meshtui reaches your Meshtastic node.
+#
+# Written by \`urf mesh\`. Edit it or delete it; \`urf mesh-target\` asks again.
+# The value is meshtui's own arguments: -i <host> for a node reachable over
+# the network (127.0.0.1 is meshtasticd on this machine), -s <device> for one
+# on a serial port.
+MESH_ARGS="$1"
+EOF
+    MESH_ARGS="$1"
+}
+
+# One "args|label" line per node this machine could plausibly talk to.
+mesh_candidates() {
+    local d
+    # by-id, not ttyACM0: the stable name survives a reboot and says what the
+    # device is, which is the difference between a saved setting and a guess.
+    for d in /dev/serial/by-id/*; do
+        [ -e "$d" ] || continue
+        printf -- '-s %s|serial: %s\n' "$d" "$(basename "$d")"
+    done
+    # Not `mesh_ready` here: at this point the LoRa rail is usually still off,
+    # so meshtasticd is not running and the port is not open. Whether it is
+    # *installed* is the question that can be answered before powering things.
+    if command -v meshtasticd >/dev/null || systemctl cat meshtasticd.service >/dev/null 2>&1; then
+        printf -- '-i 127.0.0.1|meshtasticd on this machine (AIO v2 SX1262)\n'
+    fi
+}
+
+mesh_choose() {
+    local list count pick
+    list="$(mesh_candidates)"
+    count="$(printf '%s' "$list" | grep -c . || true)"
+
+    case "$count" in
+        0) return 1 ;;
+        # Exactly one thing it could mean - asking would be theatre.
+        1) mesh_save "${list%%|*}" ;;
+        *)
+            pick="$(printf '%s\n' "$list" | cut -d'|' -f2 | fuzzel -d -p "MESH > ")"
+            [ -n "$pick" ] || return 2
+            mesh_save "$(printf '%s\n' "$list" | grep -F "|$pick" | head -1 | cut -d'|' -f1)"
+            ;;
+    esac
+}
+
 # $1 predicate, $2 deadline in tenths of a second.
 wait_for() {
     local i
@@ -199,26 +265,66 @@ Check that the USB rail is on too (Radio > Rails > USB)."
 }
 
 cmd_mesh() {
-    need_ctl || return 1
     have meshtui || { say "meshtui is missing - run ./install.sh aio."; return 1; }
 
-    # aiov2_ctl starts meshtasticd itself when the LoRa rail comes up.
-    local ours=0
-    is_on LORA || { aiov2_ctl LORA on; ours=1; }
+    if ! mesh_load; then
+        mesh_choose
+        case $? in
+            2) return 0 ;;  # the picker was dismissed
+            1)
+                say "Nothing to talk to.
 
-    if ! wait_for mesh_ready 100; then
-        [ "$ours" = 1 ] && aiov2_ctl LORA off
-        say "meshtasticd is not answering on 127.0.0.1:4403.
+meshtui needs a Meshtastic node: either one on a serial port, or meshtasticd
+on this machine driving the AIO v2's SX1262. Neither is here.
+
+meshtasticd is not packaged for this image. HackerGadgets install it with
+  sudo aiov2_ctl --add-apps
+and it needs a region set once before it will transmit:
+  meshtastic --set lora.region EU_868"
+                return 1
+                ;;
+        esac
+    fi
+
+    # Only the on-board radio needs a rail switched and a daemon waited for. A
+    # node on a serial port is somebody else's power supply, and treating it
+    # like the SX1262 would mean refusing to open it because a board this
+    # machine may not even have is not answering.
+    case "$MESH_ARGS" in
+        *127.0.0.1* | *localhost*)
+            need_ctl || return 1
+            # aiov2_ctl starts meshtasticd itself when the LoRa rail comes up.
+            local ours=0
+            is_on LORA || { aiov2_ctl LORA on; ours=1; }
+            if ! wait_for mesh_ready 100; then
+                [ "$ours" = 1 ] && aiov2_ctl LORA off
+                say "meshtasticd is not answering on 127.0.0.1:4403.
 
 It is what drives the SX1262; without it the LoRa rail is just power.
-Install it and its AIO v2 pin map:  sudo aiov2_ctl --add-apps
-Then set your region once:          meshtastic --set lora.region EU_868"
-        return 1
-    fi
+Check it with:  systemctl status meshtasticd
+Or point meshtui somewhere else:  urf mesh-target"
+                return 1
+            fi
+            ;;
+    esac
 
     # Left powered on purpose: a mesh node that only runs while you are looking
     # at it is not a node. Radio > Rails > LoRa turns it off.
-    foot -e meshtui -i 127.0.0.1
+    #
+    # Unquoted because MESH_ARGS is two arguments, and this file wrote it.
+    # shellcheck disable=SC2086
+    foot -e meshtui $MESH_ARGS
+}
+
+# For when the node changes - a different stick, or meshtasticd finally set up.
+cmd_mesh_target() {
+    rm -f "$MESH_CONF"
+    if mesh_choose; then
+        say "meshtui will now connect with: $MESH_ARGS"
+    else
+        say "No Meshtastic node found - nothing on a serial port, and no
+meshtasticd installed on this machine."
+    fi
 }
 
 cmd_gps() {
@@ -248,7 +354,8 @@ Usage: urf <command> [feature]
   doctor         why the bar is not showing the radio modules
 
   sdr            pick a band, power the SDR, listen; rail off on exit
-  mesh           power LoRa, wait for meshtasticd, open meshtui
+  mesh           open meshtui on the saved node (asks once, then remembers)
+  mesh-target    forget that node and pick again
   gps            power GPS, open gpsmon
 
 Features: SDR LORA GPS USB
@@ -263,6 +370,7 @@ case "${1:-}" in
         "cmd_$cmd" "$@"
         ;;
     status | doctor | sdr | mesh | gps) "cmd_$1" ;;
+    mesh-target) cmd_mesh_target ;;
     -h | --help | "") usage ;;
     *) usage >&2; exit 2 ;;
 esac

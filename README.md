@@ -365,9 +365,10 @@ sudo reboot            # the SPI/UART/RTC overlays need one
 | | |
 | :--- | :--- |
 | `s` | **SDR listen** - pick a band, and the rail powers down again when you close the window |
-| `l` | **LoRa mesh** - `meshtui`, left running afterwards: a node that only lives while you watch it is not a node |
+| `l` | **LoRa mesh** - `meshtui` on the saved node, left running afterwards: a node that only lives while you watch it is not a node |
 | `g` | **GPS monitor** - `gpsmon`, also left running, because a cold fix costs minutes |
 | `r` | **Rails** - every rail with its current state, one tap to flip it |
+| `c` | **Mesh node** - change what `meshtui` connects to; only needed when the node changes |
 | `i` | **Status** - `aiov2_ctl --status`, including what the board is drawing |
 
 The bar grows an `SDR` / `LoRa` indicator **only while that rail is live** -
@@ -378,11 +379,31 @@ missing, waybar hides a custom module with empty output, and the `Radio` entry
 is added to uCommander only when the tool is there. The dotfiles are the same
 either way.
 
-**LoRa needs one more thing.** `meshtasticd` owns the SX1262 and knows its pin
-map; it is not packaged for this image. HackerGadgets install it (with their
-GUI apps) via `sudo aiov2_ctl --add-apps`, and a region has to be set once
-before the radio will transmit: `meshtastic --set lora.region EU_868`. Until
-then the LoRa entry says so instead of opening a client with nothing behind it.
+### The mesh node is chosen once
+
+`meshtui` has no config file: given neither `-i` nor `-s` it prints one line and
+exits, so the connection has to be supplied on every launch. Typing it every
+time is the thing a menu entry exists to remove, so `urf` works it out once and
+writes it to `~/.config/phalanx/mesh.conf`.
+
+It looks for two kinds of node: anything under `/dev/serial/by-id/` (the stable
+name, not `ttyACM0` - it survives a reboot and says what the device is), and
+`meshtasticd` on this machine driving the AIO v2's SX1262. One candidate is used
+without asking; several get a one-time picker; the answer is saved either way.
+That file is **generated, not shipped** - which node you talk to is a property
+of this machine and what is plugged into it. Edit it, delete it, or use
+`Radio > Mesh node` to be asked again.
+
+Only the on-board radio gets the LoRa rail switched on and `meshtasticd` waited
+for. A node on a serial port has its own power supply, and treating it like the
+SX1262 would mean refusing to open it because a board this uConsole may not even
+have is not answering.
+
+**meshtasticd is the part that isn't packaged.** It owns the SX1262 and knows
+its pin map. HackerGadgets install it (with their GUI apps) via
+`sudo aiov2_ctl --add-apps`, and a region has to be set once before the radio
+will transmit: `meshtastic --set lora.region EU_868`. Until then the LoRa entry
+says exactly that instead of opening a client with nothing behind it.
 
 ## Repository Layout
 

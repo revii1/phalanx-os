@@ -101,11 +101,13 @@ EOF
 }
 
 menu_radio() {
-    case "$(menu "RADIO > " "s. SDR listen\nl. LoRa mesh\ng. GPS monitor\nr. Rails (power)\ni. Status")" in
+    case "$(menu "RADIO > " "s. SDR listen\nl. LoRa mesh\ng. GPS monitor\nr. Rails (power)\nc. Mesh node\ni. Status")" in
         s) urf sdr ;;
         l) urf mesh ;;
         g) urf gps ;;
         r) menu_rails ;;
+        # Only needed when the node changes - `l` asks by itself the first time.
+        c) urf mesh-target ;;
         i) urf status ;;
     esac
 }
