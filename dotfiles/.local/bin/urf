@@ -25,6 +25,9 @@
 
 set -u
 
+# The rails aiov2_ctl knows about, in the order it prints them.
+FEATURES="SDR LORA GPS USB"
+
 RTL_PRESETS="\
 f. FM broadcast  100.7|-f 100.7M -M wbfm -s 200000 -r 48000|48000
 a. Airband AM    118.8|-f 118.8M -M am -s 22050 -l 0|22050
@@ -119,6 +122,41 @@ cmd_status() {
     foot -e sh -c 'aiov2_ctl --status; printf "\n[Enter] "; read -r _'
 }
 
+# The bar hides a rail that is off, which is the point - and it makes "off" and
+# "broken" look identical. This is the difference, printed in order, because
+# each line only matters if the one above it passed.
+cmd_doctor() {
+    local ok f
+    printf 'urf         %s\n' "$(command -v urf || echo 'NOT on PATH - is ~/.local/bin in it?')"
+    if have aiov2_ctl; then
+        printf 'aiov2_ctl   %s\n' "$(command -v aiov2_ctl)"
+    else
+        printf 'aiov2_ctl   MISSING -> ./install.sh aio (this is what hides the bar modules)\n'
+        return 1
+    fi
+    if have pinctrl; then
+        printf 'pinctrl     %s\n' "$(command -v pinctrl)"
+    else
+        printf 'pinctrl     MISSING -> rails cannot be read or switched (apt install raspi-utils)\n'
+    fi
+
+    ok=0
+    for f in $FEATURES; do
+        printf 'rail %-5s  %s\n' "$f" "$(state "$f" || echo 'unreadable')"
+        [ -n "$(state "$f" 2>/dev/null)" ] && ok=1
+    done
+    if [ "$ok" = 0 ]; then
+        printf '\nNo rail could be read. aiov2_ctl reads GPIO through pinctrl;\n'
+        printf 'try it directly:  aiov2_ctl --status\n'
+        return 1
+    fi
+
+    printf '\nThe bar shows a rail only while it is ON. Switch one on to see it:\n'
+    printf '  urf on SDR      (or Ctrl+Space > Radio > Rails)\n'
+    printf 'and if it still does not appear, waybar is running an older config:\n'
+    printf '  ~/.local/bin/ubar\n'
+}
+
 # --------------------------------------------------------------------------
 # Radios
 # --------------------------------------------------------------------------
@@ -207,6 +245,7 @@ Usage: urf <command> [feature]
   on|off <F>     switch a rail
   toggle <F>     switch a rail the other way
   status         aiov2_ctl --status in a terminal
+  doctor         why the bar is not showing the radio modules
 
   sdr            pick a band, power the SDR, listen; rail off on exit
   mesh           power LoRa, wait for meshtasticd, open meshtui
@@ -223,7 +262,7 @@ case "${1:-}" in
         [ $# -ge 1 ] || { usage >&2; exit 2; }
         "cmd_$cmd" "$@"
         ;;
-    status | sdr | mesh | gps) "cmd_$1" ;;
+    status | doctor | sdr | mesh | gps) "cmd_$1" ;;
     -h | --help | "") usage ;;
     *) usage >&2; exit 2 ;;
 esac

@@ -146,6 +146,8 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
     * `a` -> **Apps** (Launcher)
     * `w` -> **Window** (Float, split, fullscreen, bar)
     * `r` -> **Radio** (AIO v2: SDR, LoRa, GPS, power rails) - only with the board
+    * `h` -> **Help** (the key list below)
+* **`Alt + H`** -> **The cheat sheet**, floated over whatever you were doing
 * **`Alt + Enter`** -> Spawn Terminal
 * **`Alt + Backspace`** -> Kill Window
 * **`Alt + D`** -> Fuzzel launcher
@@ -155,6 +157,33 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 Every menu entry is `<letter>. <label>`, and only the letter is read back: type
 the letter or thumb down to the line, whichever your hand is already doing.
 Nothing depends on where an entry sits in the list.
+
+### The cheat sheet is generated, not written
+
+`Alt + H` floats the whole key list over what you were doing (`q` closes it,
+arrows scroll). It is not a document someone has to remember to update:
+`~/.local/bin/uhelp` **parses `~/.config/sway/config`** and prints what is
+actually bound there. Change a binding and the help changed with it - a cheat
+sheet that can be wrong is one you stop trusting, and then it may as well not
+exist.
+
+Most bindings describe themselves (`kill`, `fullscreen toggle`). The cryptic
+ones carry a `## label` line above them in the config:
+
+```
+## Take the window to the previous screen
+bindsym $mod+Shift+Up move container to workspace prev; workspace prev
+```
+
+On its own line, because Sway has no end-of-line comments - everything after a
+command is arguments to it, so `fullscreen toggle ## Fullscreen` is a config
+error rather than an annotation. Section headings in the help are the config's
+own `# --- NAME ---` banners.
+
+**Not `Ctrl+H`**, which is the one Ctrl chord that cannot be taken: `Ctrl+H`
+*is* backspace (`^H`). Sway grabs a bound key for good, so that binding would
+cost backspace in every terminal program on the machine. `Alt + H` is one line
+away in the config if you want it anyway.
 
 ### Sticky modifiers: no chord needs two hands
 
@@ -316,7 +345,7 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/waybar/config.jsonc  style.css
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
-  .local/bin/ucommander  ubar  urf
+  .local/bin/ucommander  ubar  urf  uhelp
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
@@ -333,7 +362,10 @@ thing needs to agree about something:
   config reload never leaves you with two bars.
 * **`urf`** - the AIO v2 rails and the radios behind them. The bar, the menus
   and the keybinding all go through it, so `SDR on` means one thing and there
-  is one file to fix when it doesn't.
+  is one file to fix when it doesn't. `urf doctor` explains why the bar is not
+  showing the radio modules.
+* **`uhelp`** - the cheat sheet, read out of the Sway config so it cannot drift
+  from it.
 
 ### Customizing
 

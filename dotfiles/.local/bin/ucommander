@@ -104,6 +104,9 @@ menu_radio() {
 main_menu() {
     local items="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
     have aiov2_ctl && items="$items\nr. Radio"
+    # Last, because it is the entry you stop needing - and the one you must be
+    # able to find without knowing anything.
+    items="$items\nh. Help (keys)"
     case "$(menu "≡ > " "$items")" in
         # Applications. No `| xargs swaymsg exec --` here: without -d fuzzel is
         # in app mode and spawns the .desktop entry itself, printing nothing.
@@ -113,8 +116,11 @@ main_menu() {
         p) menu_power ;;
         w) menu_window ;;
         r) menu_radio ;;
+        h) show_help ;;
     esac
 }
+
+show_help() { foot --app-id=phalanx-help -e uhelp; }
 
 case "${1:-}" in
     "")       main_menu ;;
@@ -124,5 +130,6 @@ case "${1:-}" in
     window)   menu_window ;;
     radio)    menu_radio ;;
     rails)    menu_rails ;;
-    *)        echo "usage: ucommander [files|system|power|window|radio|rails]" >&2; exit 2 ;;
+    help)     show_help ;;
+    *)        echo "usage: ucommander [files|system|power|window|radio|rails|help]" >&2; exit 2 ;;
 esac

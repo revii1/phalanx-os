@@ -56,6 +56,12 @@ titlebar_border_thickness 0
 # --- WALLPAPER ---
 output * bg #000000 solid_color
 
+# --- WINDOW RULES ---
+# The help sheet is a dialog, not a workspace member: as a tab it would hide
+# behind the thing you opened it to ask about. Nearly full screen because on
+# 1280x720 a "small" floating window fits about six lines.
+for_window [app_id="phalanx-help"] floating enable, resize set width 96 ppt height 92 ppt, move position center
+
 # --- STARTUP ---
 # Land in a terminal. Without this a healthy Sway is just a black screen,
 # which is indistinguishable from a hung boot. Drop it if you prefer bare.
@@ -70,18 +76,34 @@ exec_always ~/.local/bin/ubar
 # The one binding that is not on $mod: Ctrl+Space is the single most reachable
 # chord on this keyboard, and it costs nothing (^@ / set-mark, which nothing
 # in this userland uses).
+## The menu: everything else lives behind this
 bindsym Ctrl+space exec ~/.local/bin/ucommander
 
 # --- BASIC SHORTCUTS ---
+# The cheat sheet, floated over whatever you were doing. Read out of THIS file
+# by ~/.local/bin/uhelp, so it cannot drift from the bindings below it.
+#
+# Not Ctrl+h, which is what was asked for and is the one Ctrl chord we must not
+# take: Ctrl+H *is* backspace (^H). Sway grabs a bound key for good, so that
+# binding would cost backspace in every terminal program on the system. On $mod
+# it sits with everything else and costs nothing.
+## This list
+bindsym $mod+h exec foot --app-id=phalanx-help -e ~/.local/bin/uhelp
+## Terminal
 bindsym $mod+Return exec foot
+## Close this window
 bindsym $mod+BackSpace kill
+## Run an application
 bindsym $mod+d exec fuzzel
 # Straight into the AIO v2 radios, skipping the top menu. Harmless without the
 # board: the menu tells you aiov2_ctl isn't installed instead of doing nothing.
+## Radio menu (AIO v2: SDR, LoRa, GPS)
 bindsym $mod+r exec ~/.local/bin/ucommander radio
 # 24 px back for a full-height terminal - waybar hides/shows on SIGUSR1.
 bindsym $mod+b exec pkill -SIGUSR1 -x waybar
+## Reload this config
 bindsym $mod+Shift+c reload
+## Log out of Sway
 bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit Sway?' -B 'Yes' 'swaymsg exit'
 
 # --- NAVIGATION (Thumbs) ---
@@ -92,16 +114,22 @@ bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit Sway?' -B 'Yes' 'swaymsg e
 #
 # Shift turns "go there" into "take this window there". Nothing else to
 # memorise, and both axes sit under one thumb.
+## Previous window on this screen
 bindsym $mod+Left focus left
+## Next window on this screen
 bindsym $mod+Right focus right
 bindsym $mod+Up workspace prev
 bindsym $mod+Down workspace next
 
+## Move the window within the screen
 bindsym $mod+Shift+Left move left
+## Move the window within the screen
 bindsym $mod+Shift+Right move right
 # Sending a window up/down follows it - having the window leave while the
 # screen stays put is the one thing that always feels broken.
+## Take the window to the previous screen
 bindsym $mod+Shift+Up move container to workspace prev; workspace prev
+## Take the window to the next screen
 bindsym $mod+Shift+Down move container to workspace next; workspace next
 
 # Back to where you just were. Not `workspace next`: with two screens in play
@@ -121,7 +149,9 @@ bindsym $mod+Shift+3 move container to workspace number 3
 bindsym $mod+Shift+4 move container to workspace number 4
 
 # --- WINDOW STATE ---
+## Fullscreen
 bindsym $mod+f fullscreen toggle
+## Float / unfloat
 bindsym $mod+space floating toggle
 # Scratchpad: park a window off-screen and pull it back anywhere. Handy for
 # the terminal you keep coming back to.
@@ -129,7 +159,9 @@ bindsym $mod+s scratchpad show
 bindsym $mod+Shift+s move scratchpad
 # Escape hatch from tabs: put the *next* window beside this one instead of
 # behind it, and $mod+Shift+v to fold them back into tabs.
+## Put the next window beside this one
 bindsym $mod+v split horizontal
+## Fold them back into tabs
 bindsym $mod+Shift+v layout tabbed
 
 # --- INPUT ---

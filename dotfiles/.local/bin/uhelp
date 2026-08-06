@@ -1,0 +1,143 @@
+#!/bin/bash
+#
+# Phalanx OS - the keybinding cheat sheet, read out of the Sway config itself.
+#
+# Not a hand-written list. A cheat sheet that is maintained separately from the
+# thing it describes is wrong within a week, and a wrong one is worse than none
+# - you stop trusting it and go back to grepping the config. So this parses
+# ~/.config/sway/config, which is a symlink into the repo: change a binding and
+# the help changed with it.
+#
+# Two things are read per binding:
+#
+#   bindsym $mod+f fullscreen toggle       -> the command, tidied up
+#   ## Fullscreen                          -> an optional label on the line
+#   bindsym $mod+f fullscreen toggle          above, for the cryptic ones
+#
+# The label wins where it exists. It sits on its own line because sway has no
+# end-of-line comments: everything after a command is arguments to it, and
+# `fullscreen toggle ## Fullscreen` is a config error, not an annotation.
+#
+# Section headings are the config's own `# --- NAME ---` banners, so the help
+# is laid out the way the file is.
+
+set -u
+
+CONFIG="${1:-$HOME/.config/sway/config}"
+[ -r "$CONFIG" ] || { echo "uhelp: cannot read $CONFIG" >&2; exit 1; }
+
+# Colours only when they will be rendered.
+if [ -t 1 ] || [ -n "${UHELP_COLOUR:-}" ]; then
+    A=$'\033[1;38;5;197m'  # the same red as the bar, fuzzel and the prompt
+    D=$'\033[38;5;245m'
+    R=$'\033[0m'
+else
+    A= D= R=
+fi
+
+render() {
+    awk -v A="$A" -v D="$D" -v R="$R" '
+    function pretty_keys(k,   out) {
+        out = k
+        gsub(/\$mod/, MOD, out)
+        gsub(/\+/, " + ", out)
+        gsub(/Left/,  "<-", out); gsub(/Right/, "->", out)
+        gsub(/Up/,    "Up", out); gsub(/Down/,  "Down", out)
+        gsub(/BackSpace/, "Bksp", out)
+        gsub(/Return/, "Enter", out)
+        gsub(/space/, "Space", out)
+        gsub(/Ctrl/, "Ctrl", out)
+        return out
+    }
+    function pretty_cmd(c,   out) {
+        out = c
+        # Our own scripts are the interesting part of an exec, not the path.
+        sub(/^exec ~\/\.local\/bin\//, "", out)
+        sub(/^exec /, "", out)
+        gsub(/pkill -SIGUSR1 -x waybar/, "show / hide the bar", out)
+        gsub(/move container to workspace number/, "window -> screen", out)
+        gsub(/move container to workspace/, "window -> screen", out)
+        gsub(/workspace number/, "screen", out)
+        gsub(/workspace back_and_forth/, "last screen", out)
+        gsub(/workspace prev/, "previous screen", out)
+        gsub(/workspace next/, "next screen", out)
+        gsub(/scratchpad show/, "pull from scratchpad", out)
+        gsub(/move scratchpad/, "hide to scratchpad", out)
+        # `a; b` is one binding doing two things - read as one sentence.
+        gsub(/; /, ", then ", out)
+        # So a derived line sits next to a written one without looking like a
+        # different kind of thing.
+        return toupper(substr(out, 1, 1)) substr(out, 2)
+    }
+
+    /^set \$mod/ {
+        MOD = $3
+        if (MOD == "Mod1") MOD = "Alt"
+        else if (MOD == "Mod4") MOD = "Super"
+        next
+    }
+
+    # The config own section banners become the headings here.
+    /^# --- .* ---$/ {
+        section = $0
+        sub(/^# --- /, "", section)
+        sub(/ ---$/, "", section)
+        sub(/ \(.*\)$/, "", section)
+        pending_section = section
+        next
+    }
+
+    /^## / { label = substr($0, 4); next }
+
+    /^bindsym[ \t]/ {
+        line = $0
+        sub(/^bindsym[ \t]+/, "", line)
+        keys = line; sub(/[ \t].*$/, "", keys)
+        cmd  = line; sub(/^[^ \t]+[ \t]+/, "", cmd)
+
+        if (pending_section != "") {
+            printf "\n  %s%s%s\n", A, pending_section, R
+            pending_section = ""
+        }
+        printf "  %-20s %s\n", pretty_keys(keys), (label != "" ? label : pretty_cmd(cmd))
+        label = ""
+        next
+    }
+
+    # A binding-less line ends the run, so a section with no bindings in it
+    # never prints an empty heading.
+    { label = "" }
+    ' "$CONFIG"
+}
+
+# This goes first, not last. Someone who opened this screen does not know the
+# bindings; the two things they need before any table is useful are how to get
+# out of it and the fact that they never have to hold two keys at once. The
+# menus below are self-documenting - they put their own letters on screen -
+# so only the way in is worth repeating.
+preamble() {
+    cat <<EOF
+  ${A}PHALANX KEYS${R}${D}   arrows scroll, q closes${R}
+
+  ${A}STICKY MODIFIERS${R}
+  Alt, Shift and Ctrl are one-shot: ${D}tap${R} one and it applies to the next key,
+  so Alt + Shift + -> is three taps, one finger. Holding them still works.
+
+  ${A}THE MENUS${R}  (Ctrl + Space, then a letter)
+  ${D}a${R} Apps     ${D}f${R} Files    ${D}s${R} System   ${D}p${R} Power    ${D}w${R} Window   ${D}r${R} Radio*   ${D}h${R} Help
+  ${D}* with the AIO v2 board only${R}
+EOF
+}
+
+# No --quit-if-one-screen: on a screen tall enough to hold the whole sheet it
+# would exit at once, foot would close with it, and pressing the help key would
+# look like nothing happened.
+if [ -t 1 ] && command -v less >/dev/null 2>&1; then
+    { preamble; render; } | less -R --no-init
+elif [ -t 1 ]; then
+    { preamble; render; }
+    printf '\n  [Enter] '
+    read -r _
+else
+    { preamble; render; }
+fi
