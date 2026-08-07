@@ -37,6 +37,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Terminal** | **foot** | Wayland-native, starts instantly, and small enough to configure in one screen. |
 | **Audio** | **PipeWire** | With `pulsemixer` as the TUI mixer. |
 | **Network** | **NetworkManager** | `wlctl` for one-list Wi-Fi switching, `nmtui` as the fallback that ships with NM itself. |
+| **Notify** | **mako** | D-Bus activated: nothing runs until something actually notifies. |
 | **Idle** | **swayidle + swaylock** | Dim at 1:30, panel off at 5:00, lock at 10:00. No suspend - the CM5 has none. |
 | **Keys** | **keyd** | One-shot modifiers, so no chord needs a second hand. |
 | **Radio** | **AIO v2** | Optional: RTL-SDR, LoRa and GPS on switchable rails. |
@@ -684,6 +685,65 @@ never leaves you with two bars - and logs to `~/.local/state/waybar.log`.
 Colours live in `dotfiles/.config/waybar/style.css`: black, white, and the same
 `#ff0055` fuzzel and the zsh prompt use.
 
+## Notifications
+
+Until mako there was no notification daemon at all, which is worth stating
+plainly: nothing owned `org.freedesktop.Notifications`, so every `notify-send`
+on the system - from a script, a package, anything - was accepted by the bus
+and dropped. Not "no notifications appeared". *Discarded.*
+
+**Nothing starts mako.** The package ships a D-Bus service file, so the bus
+starts it the first time something notifies and not one moment before. There is
+no `exec mako` in the Sway config on purpose: a machine that never notifies
+pays nothing for it, and an `exec_always` would also collide with itself on
+every config reload, the second instance failing to take the bus name. This is
+the same bargain greetd makes - the thing is there when it is needed and absent
+when it is not.
+
+| Key | Does |
+| :--- | :--- |
+| `Alt + N` | Dismiss the newest notification |
+| `Alt + Shift + N` | Dismiss all of them |
+
+Normal notifications clear themselves after 5 s, low-urgency ones after 2.5 s,
+and **critical ones never do** - they wait for `Alt + N`, because the point of a
+critical notification is the one you were not looking at when it arrived.
+
+That expiry rule is what the repo's own scripts are built on. `urf` and `uclip`
+both used to open a floating terminal with an `[Enter]` prompt to say anything
+at all, for want of anywhere else to put a message; both now send a
+notification, and both send errors at **critical** urgency. Not for drama - for
+the timeout. These are the messages that name a command you have to type
+(`sudo apt install cliphist`, `./install.sh aio`), and one that vanished while
+you were still reading it is barely better than no message. Informational lines
+go out at normal urgency and take the usual five seconds.
+
+The terminal is still there as the fallback, and it earns its keep: the
+`dotfiles` stage can land before `packages` has installed `libnotify-bin`, and
+over SSH there is no session to notify. The code path that explains missing
+things is the last one that should itself go quiet.
+
+Styling is `dotfiles/.config/mako/config`: the same black / white / `#ff0055`
+and the same 2 px border as a Sway window, so a notification reads as one more
+window rather than a different kind of object. `makoctl reload` applies an edit
+without restarting anything.
+
+Two decisions in that file are load-bearing and both look like things worth
+"fixing" later:
+
+* **`layer=top`, not `overlay`.** swaylock is on the overlay layer, and mako
+  staying underneath is what keeps notification text off a locked screen. Move
+  it up and the lock screen starts leaking the contents of your messages to
+  anyone holding the device.
+* **No margin arithmetic for the bar.** mako claims no exclusive zone, so the
+  compositor already places it inside the area waybar reserved. The 32 px is
+  not something this file should know about.
+
+`dbus-user-session` is in `packages.list` for this and nothing else: D-Bus
+activation needs a user bus to activate on, and the lite base image does not
+necessarily have one. Without it mako is a daemon nothing ever starts, which
+from the outside is indistinguishable from mako being broken.
+
 ## HackerGadgets AIO v2
 
 The [AIO v2](https://hackergadgets.com/) board puts an RTL-SDR, a LoRa SX1262,
@@ -770,10 +830,11 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/waybar/config.jsonc  style.css
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
+  .config/mako/config          notification style and timeouts
   .config/swayidle/config      dim / blank / lock timeouts
   .config/swaylock/config      the lock screen
   .config/starship.toml
-  .local/bin/ucommander  ubar  uclip  uidle  urf  uhelp
+  .local/bin/ucommander  ubar  uclip  uidle  urf  uhelp  udoctor
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
@@ -808,6 +869,21 @@ agree about something:
   showing the radio modules.
 * **`uhelp`** - the cheat sheet, read out of the Sway config so it cannot drift
   from it.
+* **`udoctor`** - whether this machine is ready to have *applications* put on
+  it, which is a different question from whether the session works. Everything
+  it checks fails silently: a missing portal means a degraded file dialog and
+  no screen sharing, with no error anywhere; a wrong clock means `apt` and TLS
+  failing in a way that reads like a broken network. Exit 1 if something an
+  application depends on is missing, so `udoctor --quiet` fits in a hook.
+
+  ```bash
+  udoctor              # the full report
+  udoctor --quiet      # only what is wrong
+  ```
+
+  Every probe is guarded: run it on a machine that is not a uConsole - the one
+  this repo is written on - and it reports what it could not check and exits 2,
+  rather than claiming a clean bill of health it did not earn.
 
 ### Customizing
 

@@ -1,0 +1,73 @@
+# Phalanx OS - mako
+#
+# The notification daemon, and the first thing on this machine that can say
+# anything at all: until now every notify-send from every program went nowhere,
+# because nothing owned org.freedesktop.Notifications.
+#
+# Nothing starts mako. It is D-Bus activated - the package ships
+# /usr/share/dbus-1/services/fr.emersion.mako.service - so the bus starts it on
+# the first notification and not before. That is why there is no `exec mako` in
+# the sway config: on a machine that never notifies, mako costs nothing but the
+# service file, and an exec_always would also fight itself on every reload,
+# with the second instance failing to take the bus name.
+#
+# `makoctl reload` picks up edits to this file without restarting anything.
+
+# Matches the sway UI font, one size up. A notification is read once, at a
+# glance, from arm's length on a ~290 DPI panel held in two hands - it is the
+# one piece of text on this system that has to land the first time.
+font=JetBrainsMono Nerd Font 12
+
+# The palette everything else uses: black, white, and #ff0055 for the edge.
+# Same border-size as sway's default_border, so a notification reads as one
+# more window rather than a different kind of object.
+background-color=#000000
+text-color=#ffffff
+border-color=#ff0055
+border-size=2
+border-radius=0
+padding=8
+
+# Top right, under the bar. No margin arithmetic for waybar's 32 px: mako
+# claims no exclusive zone of its own, so the compositor places it inside the
+# area waybar has already reserved. If a notification ever does land behind the
+# bar, this is the number to raise.
+anchor=top-right
+margin=8
+width=360
+height=120
+
+# layer=top, deliberately NOT overlay. swaylock sits on the overlay layer, so
+# staying below it is what keeps notification text off a locked screen - which
+# is the whole reason a lock screen exists. Do not "fix" this to overlay.
+layer=top
+
+# Three, not the default five. On 720 px of height a fourth notification is
+# most of the screen, and the ones underneath are the stale ones anyway.
+max-visible=3
+
+# No icon theme is installed on this system - it is a TUI userland and nothing
+# here ships one - so icons would resolve to nothing most of the time. The text
+# is the notification.
+icons=0
+
+# Five seconds: long enough to finish reading, short enough that a notification
+# you ignored is gone before it becomes furniture. Critical ones opt out below.
+default-timeout=5000
+
+# --- Critical ------------------------------------------------------------
+# No timeout and the border goes solid: something that declared itself urgent
+# stays until it is dismissed ($mod+N), because the alternative is a low
+# battery warning that expired while the device was in a bag.
+[urgency=critical]
+border-color=#ff0055
+background-color=#1a1a1a
+default-timeout=0
+
+# --- Low -----------------------------------------------------------------
+# Grey edge and half the dwell. Progress and "done" messages - worth seeing,
+# not worth the accent colour that everything important on this machine uses.
+[urgency=low]
+border-color=#666666
+text-color=#999999
+default-timeout=2500

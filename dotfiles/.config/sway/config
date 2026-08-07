@@ -130,6 +130,13 @@ bindsym $mod+l exec ~/.local/bin/uidle lock
 bindsym $mod+r exec ~/.local/bin/ucommander radio
 # 24 px back for a full-height terminal - waybar hides/shows on SIGUSR1.
 bindsym $mod+b exec pkill -SIGUSR1 -x waybar
+# Notifications time out on their own; these are for the critical ones, which
+# deliberately do not. No `exec mako` anywhere - it is D-Bus activated, see
+# ~/.config/mako/config.
+## Dismiss the newest notification
+bindsym $mod+n exec makoctl dismiss
+## Dismiss every notification
+bindsym $mod+Shift+n exec makoctl dismiss --all
 ## Reload this config
 bindsym $mod+Shift+c reload
 # Ends the session, which under greetd means the login screen comes back -

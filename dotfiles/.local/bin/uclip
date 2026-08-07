@@ -29,16 +29,25 @@ WATCH_PATTERN='wl-paste --type (text|image) --watch cliphist store'
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Nothing here works without cliphist, and a binding that silently does nothing
-# is worse than an error. `notify-send` is not on this system by default, so the
-# complaint goes somewhere it will actually be read: a floating terminal, the
-# same one the help sheet uses.
+# is worse than an error. Critical urgency, which in ~/.config/mako/config means
+# no expiry: the message names a command to run, and one you have to retype from
+# memory because it timed out is not much better than no message.
+#
+# The floating terminal stays as the fallback for a machine that has the
+# dotfiles but not yet libnotify-bin - which is exactly the half-installed state
+# this function exists to complain about.
 require_cliphist() {
     have cliphist && return 0
-    if have foot; then
+    echo "uclip: cliphist not installed" >&2
+    if have notify-send; then
+        notify-send -a uclip -u critical "uclip" \
+            "cliphist is not installed - there is no clipboard history.
+
+sudo apt install cliphist" 2>/dev/null
+    elif have foot; then
         foot --app-id=phalanx-help -e sh -c \
             'echo "uclip: cliphist is not installed."; echo; echo "  sudo apt install cliphist"; echo; printf "[Enter] "; read _' &
     fi
-    echo "uclip: cliphist not installed" >&2
     exit 1
 }
 

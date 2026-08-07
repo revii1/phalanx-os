@@ -38,13 +38,42 @@ c. Custom frequency (NFM)||22050"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# A terminal window is the only way to say anything on this system: there is no
-# notification daemon, and a script started from a keybinding has nowhere else
-# to put a message. Stderr goes to the sway log for the times you are on SSH.
-say() {
+# Say something to whoever pressed the key. This used to be a floating foot
+# window with an [Enter] prompt, because a script started from a keybinding had
+# nowhere else to put a message - there was no notification daemon on the
+# system at all. mako changed that.
+#
+# Urgency here is a timeout, not drama: ~/.config/mako/config gives critical
+# notifications no expiry, so an error waits for $mod+N instead of vanishing
+# while you are still reading its second line. Anything that is merely news
+# goes through note() and takes the normal five seconds.
+#
+# The foot window stays as the fallback and that is not belt-and-braces:
+# `install.sh dotfiles` can land before `packages` has installed libnotify-bin,
+# and over SSH there is no session to notify at all. This is the code path that
+# explains missing things - it is the last one that should itself go quiet.
+# stderr goes to the sway log in every case.
+_tell() {
+    local urgency="$1"; shift
     printf 'urf: %s\n' "$*" >&2
+
+    if have notify-send; then
+        # mako parses the body as Pango markup, so the three characters that
+        # would make a message fail to render get escaped. Worth doing rather
+        # than assuming: one of these strings interpolates $MESH_ARGS.
+        local text="$*"
+        text=${text//&/&amp;}; text=${text//</&lt;}; text=${text//>/&gt;}
+        notify-send -a urf -u "$urgency" "urf" "$text" 2>/dev/null && return 0
+    fi
+
+    have foot || return 0
     foot -e sh -c 'printf "\n  %s\n\n  [Enter] " "$1"; read -r _' urf "$*" >/dev/null 2>&1 || true
 }
+
+# Errors: stay up until dismissed.
+say()  { _tell critical "$@"; }
+# News: gone in five seconds, because you asked for it and already know.
+note() { _tell normal "$@"; }
 
 need_ctl() {
     have aiov2_ctl && return 0
@@ -320,7 +349,7 @@ Or point meshtui somewhere else:  urf mesh-target"
 cmd_mesh_target() {
     rm -f "$MESH_CONF"
     if mesh_choose; then
-        say "meshtui will now connect with: $MESH_ARGS"
+        note "meshtui will now connect with: $MESH_ARGS"
     else
         say "No Meshtastic node found - nothing on a serial port, and no
 meshtasticd installed on this machine."

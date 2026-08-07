@@ -63,6 +63,20 @@ fuzzel
 wl-clipboard
 cliphist
 
+# --- Notifications ---
+# mako owns org.freedesktop.Notifications; without it every notify-send on the
+# system is silently discarded. Wayland-native (layer-shell), one small C
+# daemon, and D-Bus activated - the bus starts it on the first notification, so
+# a quiet machine pays nothing for it. Config: dotfiles/.config/mako/config.
+mako-notifier
+# notify-send itself, which is not part of mako. This is what scripts and the
+# shell use to say anything, and what `notify-send test` needs to exist.
+libnotify-bin
+# D-Bus activation only happens if there is a user bus to activate on. The lite
+# image does not necessarily have one, and without it mako is a daemon nothing
+# ever starts - which looks exactly like mako being broken.
+dbus-user-session
+
 # --- Input ---
 # Sticky (one-shot) modifiers, at the evdev layer: the only way to get them
 # under Wayland, since sway has no AccessX. Config: system/etc/keyd/default.conf
