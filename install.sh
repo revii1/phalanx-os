@@ -332,6 +332,19 @@ greetd_present() {
     command -v greetd >/dev/null 2>&1
 }
 
+# Is keyd on this machine? Same trap as greetd, same shape, and it cost the
+# same kind of afternoon: `command -v keyd` is false for the user this
+# installer runs as, so the sticky-modifier block took its "not installed"
+# branch on a machine with keyd 2.5.0 installed and the service running. The
+# daemon then ran with no /etc/keyd/default.conf at all, which is not a broken
+# keyboard but a silent one - keyd with zero configs matches zero devices and
+# logs `DEVICE: ignoring` for every last one of them.
+keyd_present() {
+    [ -f /usr/lib/systemd/system/keyd.service ] && return 0
+    [ -x /usr/sbin/keyd ] && return 0
+    command -v keyd >/dev/null 2>&1
+}
+
 # --- The login screen -------------------------------------------------------
 # greetd on tty1, running tuigreet, running /usr/local/bin/phalanx-session.
 # Nothing here is started: greetd takes over the VT this installer is most
@@ -509,7 +522,7 @@ stage_system() {
     # --- sticky modifiers ----------------------------------------------------
     # keyd remaps at the evdev layer, so this is a root-owned file rather than
     # a dotfile, and it applies to the TTY as much as to sway.
-    if command -v keyd >/dev/null; then
+    if keyd_present; then
         # enable/start unconditionally, not only when the config changed. keyd
         # is usually installed on a machine that already has this file, so the
         # "no change" path was the common one - and it used to skip the enable
