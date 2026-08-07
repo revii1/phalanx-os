@@ -510,19 +510,28 @@ stage_system() {
     # keyd remaps at the evdev layer, so this is a root-owned file rather than
     # a dotfile, and it applies to the TTY as much as to sway.
     if command -v keyd >/dev/null; then
-        if sudo_write /etc/keyd/default.conf "$(cat "$REPO_DIR/system/etc/keyd/default.conf")"; then
-            sudo systemctl enable keyd.service >/dev/null 2>&1 || true
-            sudo systemctl restart keyd.service >/dev/null 2>&1 || true
-            # A config keyd refuses to parse leaves the keyboard untouched
-            # rather than broken - but say so, or sticky keys just quietly
-            # never happen.
-            if systemctl is-active --quiet keyd.service; then
-                info "keyd: sticky modifiers active"
-            else
-                warn "keyd did not start - check: systemctl status keyd"
-            fi
+        # enable/start unconditionally, not only when the config changed. keyd
+        # is usually installed on a machine that already has this file, so the
+        # "no change" path was the common one - and it used to skip the enable
+        # entirely, leaving a correct config that nothing was reading.
+        sudo_write /etc/keyd/default.conf "$(cat "$REPO_DIR/system/etc/keyd/default.conf")" \
+            && info "keyd config written" || info "keyd config already current"
+        sudo systemctl enable keyd.service >/dev/null 2>&1 || true
+        sudo systemctl restart keyd.service >/dev/null 2>&1 || true
+
+        # A config keyd refuses to parse leaves the keyboard untouched rather
+        # than broken - but say so, or sticky keys just quietly never happen.
+        if systemctl is-active --quiet keyd.service; then
+            info "keyd: sticky modifiers active"
+            # Running is not the same as remapping. keyd's `*` matches only
+            # what it classifies as a keyboard, and a node that also carries
+            # pointer axes - a keyboard and trackball on one HID descriptor,
+            # which is what this machine has - is classified as a mouse and
+            # left alone. The unit stays green and no key changes, so say
+            # where to look before that silence gets blamed on the config.
+            info "  if no key changed: journalctl -u keyd -b    (no device added = not grabbed)"
         else
-            info "keyd config already installed"
+            warn "keyd did not start - check: systemctl status keyd"
         fi
     else
         warn "keyd not installed - no sticky modifiers (apt install keyd)"
