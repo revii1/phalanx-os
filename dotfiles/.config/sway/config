@@ -137,6 +137,18 @@ bindsym $mod+b exec pkill -SIGUSR1 -x waybar
 bindsym $mod+n exec makoctl dismiss
 ## Dismiss every notification
 bindsym $mod+Shift+n exec makoctl dismiss --all
+# Every shot goes to ~/Pictures/Screenshots *and* the clipboard - see ushot.
+#
+# No Print binding. Unlike the XF86 media keys above - which this keyboard
+# demonstrably sends - there is no evidence any uConsole firmware layer carries
+# a Print key, and an unused binding is not free here: uhelp prints every
+# bindsym, so it would put two rows reading "Print -> Ushot" in the cheat sheet
+# next to the two that work. If your firmware does map one:
+#     bindsym Print exec ~/.local/bin/ushot
+## Screenshot
+bindsym $mod+p exec ~/.local/bin/ushot
+## Screenshot of a region you drag
+bindsym $mod+Shift+p exec ~/.local/bin/ushot region
 ## Reload this config
 bindsym $mod+Shift+c reload
 # Ends the session, which under greetd means the login screen comes back -

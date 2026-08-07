@@ -10,6 +10,12 @@ ca-certificates
 unzip
 xz-utils
 zsh
+# Named rather than assumed: both are usually on a Debian system already, both
+# are things this repo reaches for by name (uhelp pages through less, and a
+# machine you develop on needs man), and --no-install-recommends means nothing
+# here will drag them in.
+less
+man-db
 # Grey ghost text of the last matching command as you type, accepted with
 # Right. In trixie, so it gets security updates rather than being a fourth
 # pinned download in install.sh. Sourced by ~/.zshrc, which works without it.
@@ -77,6 +83,39 @@ libnotify-bin
 # ever starts - which looks exactly like mako being broken.
 dbus-user-session
 
+# --- Desktop portals ---
+# What an application talks to when it wants a file dialog or your screen. Not
+# optional the moment anything third-party lands here: without a portal a GTK
+# or Electron app falls back to a degraded chooser and is simply never offered
+# screen sharing, with no error printed anywhere.
+#
+# Three packages because they are three jobs: -portal is the router, -wlr is
+# the wlroots implementation of screenshot/screencast, -gtk draws the file
+# chooser itself. Which backend answers which interface is not shipped by any
+# of them - that is dotfiles/.config/xdg-desktop-portal/sway-portals.conf.
+#
+# The other half of making these work is WAYLAND_DISPLAY reaching the D-Bus
+# activation environment, and Debian's sway already does it in
+# /etc/sway/config.d/50-systemd-user.conf, which our config includes.
+xdg-desktop-portal
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
+# The standard ~/Pictures ~/Documents layout those choosers open into.
+xdg-user-dirs
+
+# --- Screenshots ---
+# grim captures, slurp picks the region, wl-copy (already here) takes it.
+# Driven by ~/.local/bin/ushot, on $mod+P. Without these there is no way to
+# take a screenshot on this machine at all - not a worse way, none.
+grim
+slurp
+
+# --- Removable storage ---
+# A USB stick you plug in. No polkit agent needed with it: udisks2 lets an
+# active local session mount removable media on its own, and greetd gives us a
+# real logind session, which is what `udoctor` checks.
+udisks2
+
 # --- Input ---
 # Sticky (one-shot) modifiers, at the evdev layer: the only way to get them
 # under Wayland, since sway has no AccessX. Config: system/etc/keyd/default.conf
@@ -106,11 +145,19 @@ file
 pipewire
 pipewire-pulse
 wireplumber
+# Bluetooth audio. Named explicitly because --no-install-recommends guarantees
+# it will not arrive on its own, and its absence is silent in the worst way:
+# the headset pairs, connects, and then never appears as a sink. The bar
+# already draws a bluetooth glyph it could not otherwise ever show.
+libspa-0.2-bluetooth
 
 # --- Fonts ---
 fontconfig
 fonts-terminus
 xfonts-terminus
+# Emoji. The Nerd Font covers interface glyphs, not these - without it every
+# emoji on every web page and in every README is an empty box.
+fonts-noto-color-emoji
 # JetBrainsMono Nerd Font is fetched from ryanoasis/nerd-fonts by
 # scripts/chroot-setup.sh (Debian only ships the un-patched fonts-jetbrains-mono)
 

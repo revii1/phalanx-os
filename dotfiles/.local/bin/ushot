@@ -1,0 +1,93 @@
+#!/bin/bash
+#
+# Phalanx OS - screenshots.
+#
+#     ushot            the whole screen
+#     ushot region     drag a rectangle first
+#
+# A script rather than two `exec grim ...` lines in the sway config, for the
+# usual reason: everything interesting here is the parts that are not the
+# capture. Where the file goes, the clipboard copy, saying so afterwards, and
+# four ways of failing that each need a different answer.
+#
+# Every shot lands in two places at once, deliberately. The clipboard is what
+# you want nine times out of ten - paste it into a chat and never think about
+# it again - and the file is what you want the tenth, when it turns out you did
+# need it an hour later. Neither costs anything the other does not.
+
+set -u
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Same shape as urf's: notification first, floating terminal when there is no
+# notify-send yet, stderr into the sway log in every case. Critical, because
+# ~/.config/mako/config gives critical no expiry and these messages name a
+# package to install.
+say() {
+    printf 'ushot: %s\n' "$*" >&2
+    if have notify-send; then
+        local text="$*"
+        text=${text//&/&amp;}; text=${text//</&lt;}; text=${text//>/&gt;}
+        notify-send -a ushot -u critical "ushot" "$text" 2>/dev/null && return 0
+    fi
+    have foot || return 0
+    foot -e sh -c 'printf "\n  %s\n\n  [Enter] " "$1"; read -r _' ushot "$*" >/dev/null 2>&1 || true
+}
+
+have grim || { say "grim is not installed - no screenshots.
+
+sudo apt install grim slurp"; exit 1; }
+
+# xdg-user-dirs knows the localised name of the pictures folder; ~/Pictures is
+# the answer when it is not installed, which is also what it would have said.
+DIR="$( { have xdg-user-dir && xdg-user-dir PICTURES; } 2>/dev/null || true)"
+DIR="${DIR:-$HOME/Pictures}/Screenshots"
+mkdir -p "$DIR" || { say "cannot write to $DIR"; exit 1; }
+
+FILE="$DIR/$(date +%Y-%m-%d_%H-%M-%S).png"
+
+case "${1:-full}" in
+    full)
+        grim "$FILE" || { say "grim failed - see ~/.local/state/sway.log"; exit 1; }
+        ;;
+    region)
+        have slurp || { say "slurp is not installed - no region select.
+
+sudo apt install slurp"; exit 1; }
+        # slurp exits non-zero when you press Escape, and that is not an error:
+        # changing your mind about a screenshot should leave no file and no
+        # notification, the same as never having pressed the key.
+        local_geom="$(slurp 2>/dev/null)" || exit 0
+        [ -n "$local_geom" ] || exit 0
+        grim -g "$local_geom" "$FILE" || { say "grim failed on $local_geom"; exit 1; }
+        ;;
+    -h | --help)
+        printf 'usage: ushot [full|region]\n'
+        exit 0
+        ;;
+    *)
+        printf 'usage: ushot [full|region]\n' >&2
+        exit 2
+        ;;
+esac
+
+# The clipboard copy is best-effort: a shot that reached the disk is a shot
+# that worked, and failing the whole thing because wl-copy is missing would
+# throw away the file we already have.
+if have wl-copy; then
+    wl-copy < "$FILE" 2>/dev/null || true
+    copied=" - and copied"
+else
+    copied=""
+fi
+
+# Normal urgency, so it clears itself in five seconds. This is news, not a
+# problem, and the file is not going anywhere.
+#
+# The path is shortened by hand rather than with ${FILE/#$HOME/~}: a tilde in
+# the replacement half of that expansion is not special, so it survives as a
+# literal backslash-tilde and the notification reads "\~/Pictures/...".
+if have notify-send; then
+    notify-send -a ushot "Screenshot" "~/${FILE#"$HOME"/}$copied" 2>/dev/null || true
+fi
+printf '%s\n' "$FILE"

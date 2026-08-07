@@ -196,6 +196,8 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 * **`Alt + L`** -> Lock the screen
 * **`Alt + R`** -> Radio menu, straight to it
 * **`Alt + B`** -> Show/hide the status bar
+* **`Alt + P`** -> Screenshot (`Alt + Shift + P` for a region you drag)
+* **`Alt + N`** -> Dismiss a notification (`Alt + Shift + N` for all of them)
 
 Volume and brightness are not on `Alt` at all - the keyboard already has the
 keys, and a chord would only be a second way to press them. They are bound by
@@ -744,6 +746,50 @@ activation needs a user bus to activate on, and the lite base image does not
 necessarily have one. Without it mako is a daemon nothing ever starts, which
 from the outside is indistinguishable from mako being broken.
 
+## Portals, and why an application needs them
+
+`xdg-desktop-portal` is what an application talks to when it wants something
+outside its own window: a file dialog, your screen, a URI opened. It is a
+router, not an implementation, and the three packages are three jobs - the
+router, `-wlr` for screenshot and screencast on a wlroots compositor, `-gtk`
+for the file chooser itself.
+
+**Which backend answers which request is not shipped by any of them.** Both
+backends advertise what they *can* do and leave the router to work it out,
+which it does inconsistently and silently. `.config/xdg-desktop-portal/sway-portals.conf`
+writes it down: screenshot and screencast to `wlr`, everything else to `gtk`.
+Hand screencast to the GTK backend instead and screen sharing is offered,
+accepted, and then produces nothing at all.
+
+That file is named for `XDG_CURRENT_DESKTOP`, which `phalanx-session` and
+`.zprofile` both export as `sway`. The other half is `WAYLAND_DISPLAY` reaching
+the D-Bus activation environment - `xdg-desktop-portal-wlr` is started by
+systemd, which does not otherwise know a compositor exists. Debian's sway
+package handles that in `/etc/sway/config.d/50-systemd-user.conf`, which is why
+the Sway config ends with `include /etc/sway/config.d/*`. Delete that line and
+screen sharing breaks for reasons that lead nowhere near it.
+
+## Screenshots
+
+`Alt + P` takes one, `Alt + Shift + P` after dragging a rectangle. Both go to
+`~/Pictures/Screenshots/` **and** the clipboard in the same motion - the
+clipboard is what you want nine times out of ten, and the file is what you want
+the tenth, an hour later, when it turns out you did need it.
+
+There is no `Print` binding. Unlike the media keys, which this keyboard
+demonstrably sends, no uConsole firmware layer is known to carry a Print key -
+and an unused binding is not free here, because `uhelp` prints every `bindsym`
+and it would put two dead rows in the cheat sheet next to the two that work. If
+your firmware does map one, it is a line:
+
+```
+bindsym Print exec ~/.local/bin/ushot
+```
+
+Escaping out of the region select leaves no file and says nothing, which is the
+same as never having pressed the key. A missing `grim` says so, once, and does
+not expire.
+
 ## HackerGadgets AIO v2
 
 The [AIO v2](https://hackergadgets.com/) board puts an RTL-SDR, a LoRa SX1262,
@@ -831,10 +877,11 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
   .config/mako/config          notification style and timeouts
+  .config/xdg-desktop-portal/sway-portals.conf   which backend answers what
   .config/swayidle/config      dim / blank / lock timeouts
   .config/swaylock/config      the lock screen
   .config/starship.toml
-  .local/bin/ucommander  ubar  uclip  uidle  urf  uhelp  udoctor
+  .local/bin/ucommander  ubar  uclip  uidle  urf  uhelp  udoctor  ushot
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
@@ -869,6 +916,11 @@ agree about something:
   showing the radio modules.
 * **`uhelp`** - the cheat sheet, read out of the Sway config so it cannot drift
   from it.
+* **`ushot`** - screenshots, to `~/Pictures/Screenshots` **and** the clipboard
+  at the same time. The clipboard is what you want nine times out of ten; the
+  file is what you want the tenth, an hour later. Pressing Escape out of the
+  region select leaves no file and says nothing, the same as never having
+  pressed the key.
 * **`udoctor`** - whether this machine is ready to have *applications* put on
   it, which is a different question from whether the session works. Everything
   it checks fails silently: a missing portal means a degraded file dialog and
