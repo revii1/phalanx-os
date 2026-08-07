@@ -314,6 +314,24 @@ install_conffile() {
     return 0
 }
 
+# Is greetd on this machine?
+#
+# NOT `command -v greetd`, and that is the whole point of the function. The
+# Debian package puts the daemon in /usr/sbin (only agreety and the unit file
+# go anywhere else), and on Debian /etc/profile only adds the sbin directories
+# to root's PATH - so `command -v greetd` is false for the normal user this
+# installer runs as, on a machine that has greetd installed and working. It
+# cost one boot straight back into the autologin fallback to find that out.
+#
+# The unit file is the marker rather than the binary: it is what `systemctl
+# enable greetd` needs, it is in a fixed location, and a greetd whose unit is
+# missing is not one we can turn into a login screen anyway.
+greetd_present() {
+    [ -f /usr/lib/systemd/system/greetd.service ] && return 0
+    [ -x /usr/sbin/greetd ] && return 0
+    command -v greetd >/dev/null 2>&1
+}
+
 # --- The login screen -------------------------------------------------------
 # greetd on tty1, running tuigreet, running /usr/local/bin/phalanx-session.
 # Nothing here is started: greetd takes over the VT this installer is most
@@ -420,7 +438,18 @@ setup_login() {
             warn "could not set graphical.target as the default"
         info "default target -> graphical.target (pulls in greetd)"
     fi
-    info "login screen: greetd + tuigreet on tty1 (active after a reboot)"
+    # Enabling greetd creates exactly one thing - the display-manager alias -
+    # and that symlink is the entire mechanism by which graphical.target starts
+    # a login screen. Checking it turns "the greeter never came up" from a
+    # reboot and a guess into a line of output here, which is worth it on a
+    # stage that deliberately starts nothing it can look at.
+    if [ "$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null)" \
+         = "$(readlink -f /usr/lib/systemd/system/greetd.service 2>/dev/null)" ]; then
+        info "login screen: greetd + tuigreet on tty1 (active after a reboot)"
+    else
+        warn "display-manager.service does not point at greetd - the next boot"
+        warn "  would come up with no login screen. Check: systemctl enable greetd"
+    fi
 }
 
 # --- No greetd: the way in Phalanx used before there was a login screen ------
@@ -453,7 +482,7 @@ stage_system() {
     # before any `packages` stage on a fresh clone, `apt` can fail, and the two
     # halves must never both be enabled: a getty and greetd on the same VT read
     # the same keyboard, and the login screen looks frozen.
-    if command -v greetd >/dev/null; then
+    if greetd_present; then
         setup_login
     else
         warn "greetd not installed - falling back to tty1 autologin"

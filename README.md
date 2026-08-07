@@ -461,9 +461,17 @@ account without rebooting.
 ### If it does not come up
 
 The greeter has the panel, but nothing has the other VTs: `Ctrl + Alt + F2`
-still gets a login prompt, and ssh still works. From either,
-`journalctl -u greetd -b` is where a bad `command =` line in
-`/etc/greetd/config.toml` says so.
+still gets a login prompt, and ssh still works. From either:
+
+```bash
+systemctl get-default                                   # graphical.target
+readlink /etc/systemd/system/display-manager.service    # -> greetd.service
+journalctl -u greetd -b                                 # a bad `command =` says so here
+```
+
+Those first two are the whole starting mechanism, and a boot that goes straight
+into Sway with no password asked is one of them missing - `./install.sh system`
+sets both and now says so if it could not.
 
 To go back to booting straight into Sway, uncomment the `[initial_session]`
 block at the bottom of it and put your username in: greetd runs that once per
