@@ -51,6 +51,12 @@
     // signal 8 is SIGRTMIN+8, sent by uidle itself on every toggle - so the
     // cup appears as you press the menu entry rather than up to 30 s later.
     // The interval is the backstop for a swayidle that died on its own.
+    //
+    // This module and BAR_SIGNAL in ~/.local/bin/uidle are a matched pair, and
+    // deleting this one alone is not safe: the default disposition of a
+    // realtime signal is to TERMINATE the process, so a uidle still sending
+    // SIGRTMIN+8 to a waybar with no module listening for it kills the bar
+    // outright. Remove BAR_SIGNAL's callers too, or leave both alone.
     "custom/caffeine": {
         "exec": "~/.local/bin/uidle bar",
         "interval": 30,

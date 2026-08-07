@@ -67,6 +67,20 @@ for_window [app_id="phalanx-help"] floating enable, resize set width 96 ppt heig
 # which is indistinguishable from a hung boot. Drop it if you prefer bare.
 exec foot
 
+# Idle power management: dim at 1:30, panel off at 5:00, lock at 10:00. The
+# stages and their timeouts are in ~/.config/swayidle/config; uidle replaces a
+# running swayidle so a reload leaves one. Nothing here suspends - the CM5 has
+# no suspend-to-RAM, so the panel is the deepest sleep this machine has.
+#
+# BEFORE ubar, and that ordering is load-bearing. sway spawns these in the order
+# they appear and waits for none of them, so whichever runs second is running
+# while the first is still starting up. With the bar first, waybar's caffeine
+# module got its first reading before swayidle existed and showed the "staying
+# awake" cup on a machine that was doing no such thing. This way round the
+# reading is right the first time and nothing has to be signalled to correct it
+# - which matters more than it sounds: see notify_bar in uidle.
+exec_always ~/.local/bin/uidle start
+
 # Status bar. Not a `bar { swaybar_command waybar }` block: launched that way
 # waybar ignores sway's bar modes, and we want SIGUSR1 toggling instead
 # ($mod+b). ubar replaces a running instance, so a reload leaves one bar.
@@ -77,12 +91,6 @@ exec_always ~/.local/bin/ubar
 # records it into cliphist instead. Same shape as ubar: uclip clears the old
 # watchers first, so a reload does not stack them.
 exec_always ~/.local/bin/uclip watch
-
-# Idle power management: dim at 1:30, panel off at 5:00, lock at 10:00. The
-# stages and their timeouts are in ~/.config/swayidle/config; uidle replaces a
-# running swayidle so a reload leaves one. Nothing here suspends - the CM5 has
-# no suspend-to-RAM, so the panel is the deepest sleep this machine has.
-exec_always ~/.local/bin/uidle start
 
 # --- UCOMMANDER (Key to the system) ---
 # The one binding that is not on $mod: Ctrl+Space is the single most reachable

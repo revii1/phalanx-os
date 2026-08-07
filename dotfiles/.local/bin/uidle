@@ -146,7 +146,6 @@ cmd_start() {
     # Not exec: the caller is sway's exec_always, and the bar wants telling
     # that idle management is back on after an `off`.
     swayidle -w >"$HOME/.local/state/swayidle.log" 2>&1 &
-    notify_bar
 }
 
 # pkill returns before the process is reaped, and a swayidle that is still
@@ -160,8 +159,6 @@ cmd_stop() {
         sleep 0.1
     done
     pgrep -x swayidle >/dev/null && pkill -KILL -x swayidle 2>/dev/null
-
-    notify_bar
 }
 
 # Turning idle management off leaves the screen exactly as it is - including
@@ -170,10 +167,11 @@ cmd_stop() {
 cmd_off() {
     cmd_undim
     cmd_stop
+    notify_bar
 }
 
 cmd_toggle() {
-    if pgrep -x swayidle >/dev/null; then cmd_off; else cmd_start; fi
+    if pgrep -x swayidle >/dev/null; then cmd_off; else cmd_start; notify_bar; fi
 }
 
 # --- State ------------------------------------------------------------------
@@ -193,13 +191,31 @@ cmd_bar() {
     pgrep -x swayidle >/dev/null || echo "󰅶"
 }
 
+# ONLY EVER CALLED FROM AN INTERACTIVE TOGGLE, never from start/stop, and that
+# is not a style choice - it is the fix for a bug that cost a boot with no bar.
+#
+# The default disposition of a realtime signal is *terminate*. waybar only stops
+# dying of SIGRTMIN+8 once it has installed a handler for it, which is some way
+# into its startup - after the config parse and the GTK init. Sway spawns ubar
+# and then `uidle start` a few lines later without waiting for either, so a
+# notify inside start (or inside the stop that start calls first) landed on a
+# waybar that was still coming up, and killed it. Intermittently, which is the
+# worst way to find out.
+#
+# Nothing needs it at startup anyway: the sway config runs `uidle start` before
+# ubar, so swayidle is already up when waybar first polls the module and the
+# first reading is correct. By the time anything toggles idle management by
+# hand, waybar has been running for minutes.
 notify_bar() { pkill -RTMIN+$BAR_SIGNAL -x waybar 2>/dev/null || true; }
 
+# `start` is the boot path and stays silent - see notify_bar. `on` is the same
+# thing asked for by hand (the bar's own click handler), where the bar is up and
+# waiting to be told.
 case "${1:-}" in
     start)    cmd_start ;;
-    stop)     cmd_stop ;;
+    stop)     cmd_stop; notify_bar ;;
     off)      cmd_off ;;
-    on)       cmd_start ;;
+    on)       cmd_start; notify_bar ;;
     toggle)   cmd_toggle ;;
     dim)      cmd_dim ;;
     undim)    cmd_undim ;;
