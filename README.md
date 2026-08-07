@@ -95,28 +95,39 @@ You come back up auto-logged in on tty1 with Sway running.
 
 ### What the installer does
 
-`install.sh` runs as your user, calls `sudo` where it needs to, and is safe to
-re-run. Four stages, in order:
-
-| Stage | What |
-| :--- | :--- |
-| `packages` | `apt install` everything in `packages.list`. |
-| `tools` | **yazi**, **helix**, **wlctl** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. |
-| `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. |
-| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, keyd sticky modifiers, service fixes, login shell → zsh, hardware groups. |
-
-And one stage that is **never** part of a default run:
-
-| Stage | What |
-| :--- | :--- |
-| `aio` | The HackerGadgets AIO v2 expansion - see below. It switches GPIO rails, claims the UART and turns off the CM5's internal RTC, all of which are only reasonable with the board actually fitted. |
-
-Run a single stage by naming it:
+`install.sh` runs as your user, calls `sudo` where it needs to, and **is also
+the updater**. With no arguments it runs every stage below in order and skips
+whatever is already in place, so there is no separate command for "just the
+dotfiles" or "just the radio board" - the update is always:
 
 ```bash
-./install.sh dotfiles          # after adding new config files
-./install.sh tools --force     # reinstall yazi/helix/wlctl/fonts at the pinned versions
+git pull && ./install.sh
+```
+
+| Stage | What | Skips when |
+| :--- | :--- | :--- |
+| `packages` | `apt install` everything in `packages.list`. | Every name is already installed - checked against `dpkg` first, so a no-op run costs no `apt-get update`. |
+| `tools` | **yazi**, **helix**, **wlctl** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
+| `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. | The link already points at this clone. Links left over by files *deleted* from the repo are removed. |
+| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, keyd sticky modifiers, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
+| `aio` | The HackerGadgets AIO v2 expansion - see below. | Included in a default run **only on a machine that already has it**. |
+
+The `aio` stage is the one thing "no arguments does everything" does not apply
+to symmetrically, and only in one direction. It switches GPIO rails, claims the
+UART and turns off the CM5's internal RTC - reasonable on every update of a
+machine with the board fitted, never reasonable on one without. So a default
+run carries it along once `aiov2_ctl`, its checkout or the `phalanx-aio.txt`
+include exists, and never enables it for the first time unasked. Fit the board,
+then run it by name once:
+
+```bash
 ./install.sh aio               # once, with the expansion board in
+```
+
+Naming any stage runs exactly those, in the order you name them:
+
+```bash
+./install.sh tools --force     # redo yazi/helix/wlctl/fonts at the pinned versions
 ./install.sh --help
 ```
 
@@ -387,7 +398,7 @@ the same lock screen, so there is one of them however it was asked for.
 There is no other way past the lock screen, and this machine has no back door:
 tty1 autologins straight into Sway, so there is no second console to kill
 swaylock from. **An account with no password set cannot unlock** - the way back
-in would be ssh or the power button. `./install.sh system` checks for that and
+in would be ssh or the power button. `./install.sh` checks for that and
 tells you to run `sudo passwd`; if you would rather not have a lock screen at
 all, delete the `timeout 600` line from `.config/swayidle/config`.
 
@@ -424,7 +435,7 @@ Battery appears below 20%. The bar is not always there - `Alt + B` hides it, a
 TTY never had one - and on a device you are holding that stops being a detail.
 
 `.zshrc` keeps the old hand-written prompt as a fallback for when starship is
-missing: `install.sh dotfiles` can run before `packages` has succeeded, and a
+missing: the `dotfiles` stage can land before `packages` has succeeded, and a
 shell that comes up bare because one binary is absent is a bad place to be on a
 machine whose only other terminal is that one.
 
@@ -479,12 +490,17 @@ arrangement on a device running off two 18650s - and it means "open the SDR"
 has to mean "switch GPIO 7, wait for the dongle to enumerate, *then* start the
 receiver". That sequence is what `~/.local/bin/urf` exists for.
 
-It is an add-on kit, so it is an **opt-in stage**:
+It is an add-on kit, so it is the one stage you have to **ask for once**:
 
 ```bash
 ./install.sh aio       # only with the board fitted
 sudo reboot            # the SPI/UART/RTC overlays need one
 ```
+
+After that it is part of the machine, and a plain `./install.sh` keeps it
+updated along with everything else - the installer notices `aiov2_ctl`, its
+checkout or the `phalanx-aio.txt` include and adds the stage back in. On a
+uConsole without the board, none of those exist and it stays out.
 
 | | |
 | :--- | :--- |
@@ -542,7 +558,7 @@ says exactly that instead of opening a client with nothing behind it.
 ## Repository Layout
 
 ```
-install.sh        the installer - packages | tools | dotfiles | system | aio
+install.sh        installer and updater - no arguments does everything
 tools/            host-side helpers (prepare-image.sh: fixes the base image)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
@@ -601,10 +617,11 @@ agree about something:
   stage; deleting `timeout 600` means it never locks. `DIM_PERCENT` at the top
   of `~/.local/bin/uidle` is how dark the dim goes.
 * **Sticky keys in the way** -> `system/etc/keyd/default.conf`, then
-  `./install.sh system`. `sudo systemctl stop keyd` disables them outright.
-* **Packages** -> add a line to `packages.list`, re-run `./install.sh packages`.
-* **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit. New
-  files need one `./install.sh dotfiles` to get linked.
+  `./install.sh`. `sudo systemctl stop keyd` disables them outright.
+* **Packages** -> add a line to `packages.list`, re-run `./install.sh`.
+* **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit.
+  Edits to a file that is already linked are live as soon as you save; new
+  files need one `./install.sh` to get linked.
 * **Boot parameters** -> `system/boot/firmware/phalanx.txt`.
 * **Upstream tool versions** -> `YAZI_VERSION`, `HELIX_VERSION`,
   `NERD_FONTS_VERSION` at the top of `install.sh`.

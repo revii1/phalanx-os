@@ -36,35 +36,95 @@ usage() {
     cat <<EOF
 Usage: ./install.sh [options] [stage ...]
 
-Stages (default: all of them, in this order):
+With no arguments it does everything, in the order below, skipping whatever is
+already in place - so it is both the installer and the updater. There is no
+separate command for "just the dotfiles" or "just the radio board":
+
+  git pull && ./install.sh
+
+Stages:
   packages   apt packages from packages.list
   tools      yazi, helix, wlctl, JetBrainsMono Nerd Font (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
   system     autologin, boot config, keyd, services, shell, groups
-
-Opt-in, never run by default:
   aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, meshtui, gpsd, the
-             SPI/UART/RTC overlays. Only run this with the board fitted.
+             SPI/UART/RTC overlays
+
+The aio stage is the one exception to "no arguments does everything", and only
+in one direction: a default run includes it on a machine where it has already
+been installed, and never on one where it has not. It switches GPIO rails,
+takes over the UART and disables the CM5's own RTC - reasonable on every update
+of a machine with the board, never reasonable on one without. Fit the board,
+then run it by name once:
+
+  ./install.sh aio
+
+Naming any stage runs exactly those, in the order you name them.
 
 Options:
-  --force    reinstall the upstream tools even if the pinned version is there
+  --force    redo the upstream tools even if the pinned version is there
   -h|--help  this text
-
-Examples:
-  ./install.sh                 # full install
-  ./install.sh aio             # after fitting the AIO v2 expansion
-  git pull && ./install.sh dotfiles
 EOF
+}
+
+# --------------------------------------------------------------------------
+# Has the AIO v2 stage ever run on this machine?
+#
+# Three markers, because the answer has to survive the ways a machine gets into
+# this state: aiov2_ctl on PATH is the stage having completed, the checkout is
+# it having got most of the way, and the config.txt include is a board that was
+# set up before this check existed. Any one of them means the board is this
+# machine's business and an update should carry it along; none of them means
+# leaving a plain uConsole alone, which is the whole point of asking.
+aio_present() {
+    command -v aiov2_ctl >/dev/null 2>&1 && return 0
+    [ -d "$HOME/.local/src/aiov2_ctl/.git" ] && return 0
+    grep -qs '^include phalanx-aio.txt' /boot/firmware/config.txt && return 0
+    return 1
 }
 
 # --------------------------------------------------------------------------
 # Packages
 # --------------------------------------------------------------------------
+# apt already skips what is installed, but it takes an `apt-get update` and a
+# dependency solve to work that out - half a minute of network on a machine
+# where the answer is almost always "nothing". So the diff is done here first,
+# against dpkg's own list, and apt is only troubled when something is actually
+# missing. One dpkg-query for the whole system rather than one per package: the
+# list is ~40 names and this runs on a CM5.
+#
+# A virtual package (one satisfied by a provider under a different name) would
+# never appear in dpkg's list and so would be "missing" on every run. Nothing in
+# packages.list is virtual today; the cost if one ever is would be a needless
+# apt call, not a wrong result.
 stage_packages() {
-    log "Installing packages from packages.list"
+    log "Packages"
     mapfile -t PKGS < <(grep -vE '^\s*(#|$)' "$REPO_DIR/packages.list")
+
+    # Set difference, wanted minus installed. `comm -23` rather than a lookup
+    # loop because both sides are already lists and this is one pipeline with
+    # nothing to get wrong - and dpkg is asked once for the whole system rather
+    # than once per name, which on a CM5 is the difference that matters.
+    #
+    # The status field has to be matched, not just the presence of a row:
+    # dpkg-query lists packages that were removed but kept their config files
+    # as `deinstall ok config-files`, and those are not installed.
+    local missing=()
+    mapfile -t missing < <(
+        comm -23 \
+            <(printf '%s\n' "${PKGS[@]}" | sort -u) \
+            <(dpkg-query -W -f='${Package}\t${Status}\n' 2>/dev/null |
+                  awk -F'\t' '$2 ~ /^install ok installed/ {print $1}' | sort -u)
+    )
+
+    if [ ${#missing[@]} -eq 0 ]; then
+        info "all ${#PKGS[@]} packages already installed"
+        return 0
+    fi
+
+    info "${#missing[@]} of ${#PKGS[@]} missing: ${missing[*]}"
     sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PKGS[@]}"
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 }
 
 # --------------------------------------------------------------------------
@@ -160,12 +220,13 @@ stage_tools() {
 # links leave anything we don't ship (foot, yazi themes, ...) alone.
 stage_dotfiles() {
     log "Linking dotfiles into $HOME"
-    local src rel dst
+    local src rel dst linked=0 already=0 pruned=0
     while IFS= read -r -d '' src; do
         rel="${src#"$REPO_DIR"/dotfiles/}"
         dst="$HOME/$rel"
 
         if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+            already=$((already + 1))
             continue
         fi
         if [ -e "$dst" ] || [ -L "$dst" ]; then
@@ -175,7 +236,38 @@ stage_dotfiles() {
         mkdir -p "$(dirname "$dst")"
         ln -s "$src" "$dst"
         info "$rel"
+        linked=$((linked + 1))
     done < <(find "$REPO_DIR/dotfiles" -type f -print0)
+
+    # A file deleted from the repo leaves its symlink behind in $HOME, pointing
+    # at nothing. Harmless for a config nobody reads any more, not harmless for
+    # ~/.local/bin/something: a dangling link there is a command that exists as
+    # far as the shell's PATH lookup is concerned and fails as far as everything
+    # else is. On an updating installer that is now a normal thing to happen, so
+    # it gets cleaned up rather than left for whoever hits it.
+    #
+    # Only ever links *into this clone's dotfiles/* and only ever broken ones.
+    # The directories to look in come from the repo tree rather than a walk of
+    # $HOME, so nothing outside what this stage created is ever a candidate.
+    local dir target
+    while IFS= read -r -d '' dir; do
+        dir="$HOME${dir#"$REPO_DIR"/dotfiles}"
+        [ -d "$dir" ] || continue
+        while IFS= read -r -d '' dst; do
+            target="$(readlink "$dst")"
+            case "$target" in "$REPO_DIR"/dotfiles/*) ;; *) continue ;; esac
+            # -e follows the link, so this is false exactly when it is broken.
+            if [ ! -e "$dst" ]; then
+                rm -f "$dst"
+                warn "stale link removed: ${dst#"$HOME"/}"
+                pruned=$((pruned + 1))
+            fi
+        done < <(find "$dir" -maxdepth 1 -type l -print0 2>/dev/null)
+    done < <(find "$REPO_DIR/dotfiles" -type d -print0)
+
+    # Said out loud, because a stage whose whole job is skipping work looks
+    # identical to a stage that silently did nothing.
+    info "$linked linked, $already already correct, $pruned stale removed"
 
     # The state dir .zshrc/.zprofile write into, before anything runs.
     mkdir -p "$HOME/.local/state" "$HOME/Downloads"
@@ -454,7 +546,16 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ ${#STAGES[@]} -eq 0 ] && STAGES=(packages tools dotfiles system)
+# No stage named: everything. aio joins that list only on a machine that
+# already has it - see aio_present. An `if`, not `aio_present && STAGES+=(aio)`,
+# for the reason spelled out at the end of stage_system: under `set -e` an
+# and-list whose left side is a plain false is a live grenade in this file.
+if [ ${#STAGES[@]} -eq 0 ]; then
+    STAGES=(packages tools dotfiles system)
+    if aio_present; then
+        STAGES+=(aio)
+    fi
+fi
 
 [ "$(id -u)" -ne 0 ] || die "Run this as your normal user, not as root - it calls sudo itself."
 command -v sudo >/dev/null || die "sudo is required."
@@ -474,6 +575,11 @@ cat <<EOF
     Reboot to land in the Sway session:  sudo reboot
 
     Dotfiles are symlinked out of $REPO_DIR - edit them in place,
-    then commit. To pick up changes later: git pull (no re-run needed,
-    unless new files were added - then ./install.sh dotfiles).
+    then commit. Edits to a file that is already linked are live the moment
+    you save them; new files need one run to get linked, and the run to do
+    that is the same one as everything else:
+
+        git pull && ./install.sh
+
+    It skips whatever is already in place, so it is cheap to run whenever.
 EOF
