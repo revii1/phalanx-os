@@ -143,22 +143,49 @@
         "tooltip-format": "CPU {temperatureC}°C"
     },
 
+    // --- the three that dropped their number ------------------------------
+    //
+    // Backlight, volume and wifi show a glyph and nothing else. A percentage
+    // you are not currently changing is a number nobody reads, and three of
+    // them side by side is most of the right-hand group spent on digits that
+    // do not move. They are still there on hover, in the tooltip.
+    //
+    // Volume and wifi keep the *level* though, in the shape of the glyph:
+    // format-icons is indexed by the value, so the icon walks up its family as
+    // the value climbs. That is the part worth seeing without asking - "is the
+    // wifi weak" is a question you answer by glancing, "is it 47 or 52" is
+    // not. Backlight has no such family here on purpose: you can see how
+    // bright the screen is by looking at the screen.
+
     "backlight": {
         // brightnessctl goes through logind, so the session on tty1 - greetd
         // opens it through PAM like any login - is allowed to write the panel
         // brightness without root.
-        "format": "󰃞 {percent}%",
+        "format": "󰃞",
         "tooltip-format": "Backlight {percent}%",
         "on-scroll-up": "brightnessctl set 5%+",
         "on-scroll-down": "brightnessctl set 5%-"
     },
 
     "pulseaudio": {
-        "format": "󰕾 {volume}%",
-        // No number when muted: the number would be the volume it will come
-        // back to, which is not what you are asking when you look.
+        // MDI volume-low / -medium / -high (U+F057F, F0580, F057E). Three
+        // icons over 0-100 means each covers a third; the glyph gains a wave
+        // per third, so "loud" and "nearly off" are different shapes rather
+        // than different numbers.
+        "format": "{icon}",
+        "format-icons": {
+            "default": ["󰕿", "󰖀", "󰕾"]
+        },
+        // volume-off (F0581). No number when muted either - the number would
+        // be the volume it will come back to, which is not what you are asking
+        // when you look.
         "format-muted": "󰖁",
-        "format-bluetooth": "󰂯 {volume}%",
+        // Bluetooth keeps its own glyph rather than a volume one: which device
+        // the sound is going to matters more than how loud it is, and on this
+        // machine a bluetooth sink is the unusual case worth flagging.
+        // bluetooth (F00AF) / bluetooth-off (F00B2).
+        "format-bluetooth": "󰂯",
+        "format-bluetooth-muted": "󰂲",
         "tooltip-format": "{desc} - {volume}%",
         // wpctl ships with wireplumber; pactl would mean pulseaudio-utils.
         "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
@@ -167,7 +194,13 @@
 
     "network": {
         "interval": 10,
-        "format-wifi": "󰖩 {signalStrength}%",
+        // MDI wifi-strength-1..4 (U+F091F, F0922, F0925, F0928) - the same
+        // arc filling up that every phone draws, indexed by signalStrength, so
+        // four icons split 0-100 into quarters. This is the module that gains
+        // the most from losing its number: signal strength is a thing you
+        // compare against "enough", not a figure you read.
+        "format-wifi": "{icon}",
+        "format-icons": ["󰤟", "󰤢", "󰤥", "󰤨"],
         "format-ethernet": "󰈀",
         "format-disconnected": "󰖪",
         "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}",
@@ -196,10 +229,15 @@
         "tooltip-format": "{capacity}% - {timeTo}"
     },
 
+    // No glyph on either face. "14:32" is a clock and "Fri 07.08" is a date to
+    // anyone who has ever seen one, so the icon was labelling the obvious -
+    // and it sat at the far end of the bar, which is where a clock lives on
+    // every screen ever made. The calendar glyph went with it for the same
+    // reason: half a module with icons and half without reads as a mistake.
     "clock": {
         "interval": 30,
-        "format": "󰥔 {:%H:%M}",
-        "format-alt": "󰃭 {:%a %d.%m}",
+        "format": "{:%H:%M}",
+        "format-alt": "{:%a %d.%m}",
         "tooltip-format": "<tt>{calendar}</tt>"
     }
 }

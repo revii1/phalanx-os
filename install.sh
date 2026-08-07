@@ -20,6 +20,7 @@ YAZI_VERSION="${YAZI_VERSION:-26.5.6}"
 HELIX_VERSION="${HELIX_VERSION:-25.07.1}"
 NERD_FONTS_VERSION="${NERD_FONTS_VERSION:-v3.5.0}"
 WLCTL_VERSION="${WLCTL_VERSION:-v0.1.9}"
+FZF_TAB_VERSION="${FZF_TAB_VERSION:-v1.3.0}"
 # AIO v2 only (the `aio` stage).
 MESHTUI_VERSION="${MESHTUI_VERSION:-0.13.0}"
 AIOV2_CTL_REF="${AIOV2_CTL_REF:-main}"
@@ -44,7 +45,7 @@ separate command for "just the dotfiles" or "just the radio board":
 
 Stages:
   packages   apt packages from packages.list
-  tools      yazi, helix, wlctl, JetBrainsMono Nerd Font (upstream releases)
+  tools      yazi, helix, wlctl, fzf-tab, JetBrainsMono Nerd Font (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
   system     login screen (greetd + tuigreet), boot config, keyd, services,
              console palette, shell, groups
@@ -192,6 +193,25 @@ stage_tools() {
         rm -rf "$tmp"
     else
         info "wlctl $WLCTL_VERSION already installed"
+    fi
+
+    # Tab-completion through fzf. A zsh plugin, so there is nothing to compile
+    # and nothing to put on PATH - it is a directory ~/.zshrc sources one file
+    # out of. Debian packages fzf itself but not this, and this is the piece
+    # that turns Tab into a picker rather than a list.
+    local fzftab_dir=/usr/local/share/fzf-tab
+    if [ "$FORCE" = 1 ] || [ "$(cat $fzftab_dir/.phalanx-version 2>/dev/null)" != "$FZF_TAB_VERSION" ]; then
+        info "fzf-tab $FZF_TAB_VERSION"
+        local tmp; tmp="$(mktemp -d)"
+        curl -fL --retry 3 --progress-bar -o "$tmp/fzf-tab.tar.gz" \
+            "https://github.com/Aloxaf/fzf-tab/archive/refs/tags/${FZF_TAB_VERSION}.tar.gz"
+        sudo rm -rf "$fzftab_dir"
+        sudo mkdir -p "$fzftab_dir"
+        sudo tar -xf "$tmp/fzf-tab.tar.gz" -C "$fzftab_dir" --strip-components=1
+        echo "$FZF_TAB_VERSION" | sudo tee "$fzftab_dir/.phalanx-version" >/dev/null
+        rm -rf "$tmp"
+    else
+        info "fzf-tab $FZF_TAB_VERSION already installed"
     fi
 
     # Debian only ships the un-patched fonts-jetbrains-mono; waybar and the

@@ -108,7 +108,7 @@ git pull && ./install.sh
 | Stage | What | Skips when |
 | :--- | :--- | :--- |
 | `packages` | `apt install` everything in `packages.list`. | Every name is already installed - checked against `dpkg` first, so a no-op run costs no `apt-get update`. |
-| `tools` | **yazi**, **helix**, **wlctl** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
+| `tools` | **yazi**, **helix**, **wlctl**, **fzf-tab** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
 | `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. | The link already points at this clone. Links left over by files *deleted* from the repo are removed. |
 | `system` | The login screen (greetd + tuigreet on tty1, the banner, the session), `phalanx.txt` boot tweaks, keyd sticky modifiers, the console palette, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
 | `aio` | The HackerGadgets AIO v2 expansion - see below. | Included in a default run **only on a machine that already has it**. |
@@ -607,6 +607,30 @@ missing: the `dotfiles` stage can land before `packages` has succeeded, and a
 shell that comes up bare because one binary is absent is a bad place to be on a
 machine whose only other terminal is that one.
 
+### Typing less
+
+Two additions to `.zshrc`, both with the same fallback bargain as the prompt -
+if the piece is missing you get plain zsh, never a broken key.
+
+* **Ghost text.** `zsh-autosuggestions` greys in the most recent history line
+  starting with what you have typed; `Right` or `End` accepts it, anything else
+  carries on over the top. The strategy is deliberately `history` only - the
+  `completion` strategy re-runs the completion system on every keystroke, which
+  on this CPU you can feel. `SHARE_HISTORY` is what makes a command typed in
+  one terminal show up as a suggestion in the next.
+* **Tab is a picker.** `fzf-tab` pipes the completion candidates into `fzf`
+  instead of drawing zsh's menu, so completing a path is the same motion as
+  every other list on this machine: type to narrow, Enter to take. Debian
+  packages `fzf` but not the plugin, so `install.sh tools` fetches it - pinned,
+  same as yazi and helix.
+
+Two settings in there are easy to undo by accident. `zstyle ':completion:*'
+menu no` is what lets fzf-tab take the completion over; put `menu select` back
+and you get the old menu with fzf-tab silently never firing, which looks
+exactly like a failed install. And `zsh-autosuggestions` must be sourced
+*after* fzf-tab, because both wrap zle widgets and the second one has to see
+the first one's work.
+
 ## Status Bar
 
 Waybar sits at the top of the screen: workspaces and the focused window on the
@@ -619,12 +643,23 @@ volume → `pulsemixer` (right-click; left-click mutes), CPU and RAM → `btop`.
 Scrolling over the brightness or volume module changes it. Hovering a module
 gives you the word back as a tooltip.
 
+**Brightness, volume and Wi-Fi show a glyph and no number.** A percentage you
+are not currently changing is a number nobody reads, and three of them in a row
+was most of the right-hand group spent on digits that do not move. Volume and
+Wi-Fi keep the *level* in the shape of the glyph instead - the icon walks up
+its family (`volume-low` → `-medium` → `-high`, `wifi-strength-1` → `-4`) as the
+value climbs, because "is the signal weak" is a question you answer by
+glancing and "is it 47 or 52" is not. Brightness gets no such family: you can
+see how bright the screen is by looking at the screen. The figures are all
+still one hover away.
+
 Labels are Nerd Font glyphs at **18px in a 32px bar**. The panel is ~290 DPI,
 where the old 12px was about a millimetre of cap height - fine on a monitor,
 not on something you hold. The icons pay for half of that increase and the
 screen pays for the rest: measured at real advance widths, the right-hand group
-was 470px with words at 12px, would be 690px with words at 18px, and is 582px
-as it stands. Every codepoint was checked against the pinned
+was 470px with words at 12px and would be 690px with words at 18px; with
+glyphs it came back to 582px, and dropping the three percentages above took
+another bite out of that. Every codepoint was checked against the pinned
 JetBrainsMono Nerd Font release, so if you run `install.sh` without its `tools`
 stage, this is the thing that turns into boxes.
 
@@ -641,7 +676,7 @@ blanks is a battery draining for a reason nothing else on the machine would
 explain. Clicking it hands idle management back. Amber rather than the accent,
 so it does not read as one more radio being live.
 
-24 px is a lot on a 720 px-tall panel, so `Alt + B` sends waybar `SIGUSR1` and it
+32 px is a lot on a 720 px-tall panel, so `Alt + B` sends waybar `SIGUSR1` and it
 disappears until you ask for it back. Sway starts it through
 `~/.local/bin/ubar`, which replaces any running instance - reloading the config
 never leaves you with two bars - and logs to `~/.local/state/waybar.log`.

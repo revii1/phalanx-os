@@ -10,6 +10,10 @@ ca-certificates
 unzip
 xz-utils
 zsh
+# Grey ghost text of the last matching command as you type, accepted with
+# Right. In trixie, so it gets security updates rather than being a fourth
+# pinned download in install.sh. Sourced by ~/.zshrc, which works without it.
+zsh-autosuggestions
 
 # --- Login ---
 # greetd is the login manager, tuigreet the greeter it runs on tty1. Both are
