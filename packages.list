@@ -14,6 +14,11 @@ zsh
 # --- Wayland / Sway session ---
 sway
 swaybg
+# Idle power management. On a 5" DSI panel the backlight is the biggest draw
+# the compositor can switch off, and it is the only one it can: the CM5 has no
+# suspend-to-RAM, so "sleep" here means the panel and nothing deeper. Stages in
+# dotfiles/.config/swayidle/config, driven by ~/.local/bin/uidle (which needs
+# brightnessctl, further down).
 swayidle
 swaylock
 xwayland

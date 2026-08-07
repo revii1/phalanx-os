@@ -17,6 +17,7 @@
     "modules-left": ["custom/menu", "sway/workspaces", "sway/mode"],
     "modules-center": ["sway/window"],
     "modules-right": [
+        "custom/caffeine",
         "custom/sdr",
         "custom/lora",
         "cpu",
@@ -35,6 +36,27 @@
         "format": "󰍜",
         "tooltip": false,
         "on-click": "~/.local/bin/ucommander"
+    },
+
+    // Idle management, and only while it is switched OFF. `uidle bar` prints
+    // the cup when swayidle is not running and nothing otherwise, so on a
+    // normally-behaving machine this module does not exist - the bar says
+    // nothing about a screen that dims and locks the way it is supposed to.
+    //
+    // It has to be visible in the other direction though: a screen that never
+    // blanks is a battery draining for a reason nobody can see, and the cup is
+    // the only thing on this system that explains it. Clicking it hands idle
+    // management back.
+    //
+    // signal 8 is SIGRTMIN+8, sent by uidle itself on every toggle - so the
+    // cup appears as you press the menu entry rather than up to 30 s later.
+    // The interval is the backstop for a swayidle that died on its own.
+    "custom/caffeine": {
+        "exec": "~/.local/bin/uidle bar",
+        "interval": 30,
+        "signal": 8,
+        "on-click": "~/.local/bin/uidle on",
+        "tooltip": false
     },
 
     // The only scripted modules on this bar, and the exception earns itself:

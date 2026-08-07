@@ -280,6 +280,21 @@ stage_system() {
         info "login shell already zsh"
     fi
 
+    # The screen lock authenticates against this account's password through
+    # PAM, and tty1 autologins straight into Sway - so there is no second
+    # console to kill swaylock from. An account with no password set therefore
+    # cannot unlock: the way back in is ssh or holding the power button, and
+    # you find that out ten minutes after the first boot, from the lock screen.
+    #
+    # `passwd -S` prints P / NP / L in field 2 (usable password, none, locked).
+    # Only NP is a lockout - L is a deliberately disabled password, which
+    # people do have alongside an ssh key, and it fails closed rather than open.
+    case "$(sudo passwd -S "$USER" 2>/dev/null | awk '{print $2}')" in
+        NP) warn "$USER has no password - the screen lock could not be unlocked."
+            warn "  Set one now:  sudo passwd $USER"
+            warn "  Or drop the lock stage from ~/.config/swayidle/config." ;;
+    esac
+
     # Groups the hardware needs; ak-rex's default account has them, a hand-made
     # one usually doesn't. Only the ones that exist on this system.
     local added=()

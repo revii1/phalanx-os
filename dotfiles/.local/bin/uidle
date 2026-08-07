@@ -1,0 +1,212 @@
+#!/bin/bash
+#
+# Phalanx OS - idle power management.
+#
+# The stages and their timeouts live in ~/.config/swayidle/config, which is
+# where you go to change them. This script is what that config calls, and it
+# exists for four things a bare `timeout 90 'brightnessctl set 10%'` gets wrong
+# on this machine:
+#
+#   dim      has to remember what it dimmed *from*, and must never make the
+#            screen brighter than it found it.
+#   blank    is the panel, not a suspend. The CM5 has no suspend-to-RAM at all
+#            (no S3 on BCM2712), so the compositor powering the output down is
+#            the deepest sleep that exists here.
+#   lock     must not stack. Every path in - idle, $mod+l, the menu, logind -
+#            lands on one lock screen, and a second swaylock over the first is
+#            a password prompt you have to answer twice.
+#   start    is called from exec_always, so it fires again on every config
+#            reload and has to replace the running swayidle rather than add to
+#            it - the same problem ubar solves for waybar.
+#
+# `uidle off` is the other half of the feature: the screen is not allowed to
+# blank while you are reading it. Nothing in swayidle expresses "not now", so
+# this stops the daemon and the bar grows a coffee cup to say the machine will
+# now stay awake until you say otherwise.
+
+set -u
+
+# 10% of the panel's range. Low enough to be a clear "I am about to go away"
+# and to cut most of the backlight current, high enough to still read a
+# terminal in a lit room - so an idle dim that catches you mid-sentence is not
+# an interruption.
+DIM_PERCENT=10
+
+# $XDG_RUNTIME_DIR is a tmpfs that logind clears at logout, which is exactly
+# the lifetime a "what was the brightness before I dimmed it" note wants: a
+# stale one surviving a reboot would restore a brightness from another session.
+STATE="${XDG_RUNTIME_DIR:-/tmp}/uidle.brightness"
+
+# See waybar's config.jsonc: "signal": 8 on custom/caffeine. Toggling idle
+# management pokes the bar instead of waiting out its poll interval, so the cup
+# appears the moment you ask for it rather than up to 30 s later.
+BAR_SIGNAL=8
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# --- Dim --------------------------------------------------------------------
+# Percentages are resolved against the panel's own max here rather than handed
+# to `brightnessctl set 10%`, because that form sets an absolute 10% - if you
+# are already reading at 5% in the dark, an idle "dim" would brighten the
+# screen. Below the target we leave it alone entirely, and write no state file,
+# so undim has nothing to restore and your 5% survives.
+cmd_dim() {
+    have brightnessctl || return 0
+
+    local cur max target
+    cur="$(brightnessctl get 2>/dev/null)" || return 0
+    max="$(brightnessctl max 2>/dev/null)" || return 0
+    [ -n "$max" ] && [ "$max" -gt 0 ] 2>/dev/null || return 0
+
+    target=$(( max * DIM_PERCENT / 100 ))
+    [ "$target" -lt 1 ] && target=1
+    [ "$cur" -le "$target" ] && return 0
+
+    printf '%s\n' "$cur" >"$STATE"
+    brightnessctl -q set "$target"
+}
+
+# No state file means dim decided there was nothing to do - not that something
+# went wrong - so this is a silent no-op rather than a guess at a "normal"
+# brightness. The file is removed first: a failed restore that leaves it behind
+# would undim to a stale value on the next wake.
+cmd_undim() {
+    have brightnessctl || return 0
+    [ -r "$STATE" ] || return 0
+
+    local saved
+    read -r saved <"$STATE"
+    rm -f "$STATE"
+    [ -n "$saved" ] && brightnessctl -q set "$saved"
+}
+
+# --- Blank ------------------------------------------------------------------
+# `output * power off`, not `dpms off`: dpms is the old spelling of the same
+# thing and sway only still takes it out of politeness. Both DSI connectors are
+# covered by the glob, which matters here for the same reason the Sway config
+# names both - which one the panel lands on depends on the compute module.
+# `|| true` but not `2>/dev/null`: a failure here must not take down the rest of
+# the swayidle command, and swayidle's own output goes to swayidle.log - which
+# is the one place someone debugging a panel that will not blank would look.
+cmd_blank() {
+    swaymsg -q "output * power off" || true
+}
+
+# Undim as well as power on. The two stages are independent in the swayidle
+# config, but a wake goes through both, and if anything ever powers the output
+# back on without the dim stage's resume having fired, a screen that is on and
+# at 10% looks broken in exactly the way a dark screen does not.
+cmd_unblank() {
+    swaymsg -q "output * power on" || true
+    cmd_undim
+}
+
+# --- Lock -------------------------------------------------------------------
+# swaylock reads ~/.config/swaylock/config by itself; -f is the only thing it
+# cannot take from there without also daemonizing the manual runs.
+#
+# The pgrep guard is what makes every route to the lock screen safe to call
+# twice - swayidle's 10-minute timeout can land on a screen you locked by hand
+# nine minutes ago, and a second swaylock stacks a second password prompt
+# behind the first.
+cmd_lock() {
+    pgrep -x swaylock >/dev/null && return 0
+
+    if ! have swaylock; then
+        echo "uidle: swaylock is not installed" >&2
+        return 1
+    fi
+
+    # A lock that silently fails to start is the worst outcome here: the idle
+    # stages carry on, the screen goes dark, and the session is wide open to
+    # whoever presses a key. swaylock -f returns non-zero if it could not take
+    # the session (a broken /etc/pam.d/swaylock is the usual reason), so say so
+    # somewhere it will be found rather than exiting quietly.
+    if ! swaylock -f; then
+        echo "uidle: swaylock failed to start - session is NOT locked" >&2
+        swaynag -t warning \
+            -m 'Screen lock failed - the session is not locked. Check /etc/pam.d/swaylock.' \
+            >/dev/null 2>&1 &
+        return 1
+    fi
+}
+
+# --- The daemon -------------------------------------------------------------
+# -w so the before-sleep command finishes before logind is allowed to proceed.
+# Nothing on this machine can actually suspend, but the flag costs nothing and
+# is the difference between locking and merely having started to lock on a
+# machine that one day can.
+cmd_start() {
+    have swayidle || { echo "uidle: swayidle is not installed" >&2; exit 1; }
+
+    cmd_stop
+    # Without the mkdir the redirect below fails and swayidle never starts -
+    # silently, because the thing that would have reported it is the log.
+    mkdir -p "$HOME/.local/state"
+    # Not exec: the caller is sway's exec_always, and the bar wants telling
+    # that idle management is back on after an `off`.
+    swayidle -w >"$HOME/.local/state/swayidle.log" 2>&1 &
+    notify_bar
+}
+
+# pkill returns before the process is reaped, and a swayidle that is still
+# holding logind's sleep inhibitor when the next one starts leaves two of them
+# fighting over the same events. Same wait-then-insist as ubar.
+cmd_stop() {
+    pkill -x swayidle 2>/dev/null
+
+    for _ in {1..20}; do
+        pgrep -x swayidle >/dev/null || break
+        sleep 0.1
+    done
+    pgrep -x swayidle >/dev/null && pkill -KILL -x swayidle 2>/dev/null
+
+    notify_bar
+}
+
+# Turning idle management off leaves the screen exactly as it is - including
+# dimmed, if you asked for this while it was. Undimming first is the difference
+# between "stay awake" and "stay awake, in the dark".
+cmd_off() {
+    cmd_undim
+    cmd_stop
+}
+
+cmd_toggle() {
+    if pgrep -x swayidle >/dev/null; then cmd_off; else cmd_start; fi
+}
+
+# --- State ------------------------------------------------------------------
+# `on` while swayidle is running, `off` while it is not. Read by the uCommander
+# menu, which puts it in the label the way the radio menu does with the rails -
+# a menu whose entry is "Keep awake" tells you what it does, not what is
+# happening.
+cmd_state() {
+    if pgrep -x swayidle >/dev/null; then echo on; else echo off; fi
+}
+
+# The bar module. Empty output while idle management is doing its job, because
+# waybar hides a custom module that prints nothing - so this is a glyph that
+# appears only when the machine has been told to stay awake, which is the only
+# time it is news. 󰅶 is nf-md-coffee.
+cmd_bar() {
+    pgrep -x swayidle >/dev/null || echo "󰅶"
+}
+
+notify_bar() { pkill -RTMIN+$BAR_SIGNAL -x waybar 2>/dev/null || true; }
+
+case "${1:-}" in
+    start)    cmd_start ;;
+    stop)     cmd_stop ;;
+    off)      cmd_off ;;
+    on)       cmd_start ;;
+    toggle)   cmd_toggle ;;
+    dim)      cmd_dim ;;
+    undim)    cmd_undim ;;
+    blank)    cmd_blank ;;
+    unblank)  cmd_unblank ;;
+    lock)     cmd_lock ;;
+    state)    cmd_state ;;
+    bar)      cmd_bar ;;
+    *)        echo "usage: uidle [start|stop|on|off|toggle|lock|dim|undim|blank|unblank|state|bar]" >&2; exit 2 ;;
+esac

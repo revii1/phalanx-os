@@ -65,6 +65,16 @@ window#waybar.empty #window {
 
 /* --- right --------------------------------------------------------- */
 
+/* Amber, not the accent: this one is a warning, not an activity. It only
+ * renders while the screen has been told never to blank, which on battery is
+ * something you want to be reminded to undo - and it must not read as one more
+ * radio being live.
+ */
+#custom-caffeine {
+    color: #ffb000;
+    padding: 0 8px;
+}
+
 /* The radio rails only render at all while they are powered, so they get the
  * accent rather than the grey the passive readouts use: this is the one part
  * of the bar that is telling you something is happening, not what a number is.

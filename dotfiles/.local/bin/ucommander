@@ -29,6 +29,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 BIN="$(cd "$(dirname "$0")" && pwd)"
 urf() { "$BIN/urf" "$@"; }
 uclip() { "$BIN/uclip" "$@"; }
+uidle() { "$BIN/uidle" "$@"; }
 
 # --- Files ------------------------------------------------------------------
 menu_files() {
@@ -68,8 +69,21 @@ menu_clip() {
 }
 
 # --- Power ------------------------------------------------------------------
+# The screen is where this machine's power goes, so the two entries about it
+# come first and the three that end the session come after.
+#
+# "Auto-dim" carries its state for the same reason the radio rails do: it is
+# the only label here whose answer changes, and "why is the screen not
+# blanking" is exactly the question that brings you to this menu.
+#
+# No Suspend entry. The CM5 has no suspend-to-RAM (no S3 on BCM2712), so it
+# would either refuse or need the power button to come back - and an entry that
+# does that is worse than no entry.
 menu_power() {
-    case "$(menu "POWER > " "s. Shutdown\nr. Reboot\ne. Exit Sway")" in
+    local idle; idle="$(uidle state)"
+    case "$(menu "POWER > " "l. Lock screen\ni. Auto-dim + lock [${idle:-?}]\ns. Shutdown\nr. Reboot\ne. Exit Sway")" in
+        l) uidle lock ;;
+        i) uidle toggle ;;
         s) systemctl poweroff ;;
         r) systemctl reboot ;;
         e) swaymsg exit ;;

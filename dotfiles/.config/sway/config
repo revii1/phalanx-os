@@ -78,6 +78,12 @@ exec_always ~/.local/bin/ubar
 # watchers first, so a reload does not stack them.
 exec_always ~/.local/bin/uclip watch
 
+# Idle power management: dim at 1:30, panel off at 5:00, lock at 10:00. The
+# stages and their timeouts are in ~/.config/swayidle/config; uidle replaces a
+# running swayidle so a reload leaves one. Nothing here suspends - the CM5 has
+# no suspend-to-RAM, so the panel is the deepest sleep this machine has.
+exec_always ~/.local/bin/uidle start
+
 # --- UCOMMANDER (Key to the system) ---
 # The one binding that is not on $mod: Ctrl+Space is the single most reachable
 # chord on this keyboard, and it costs nothing (^@ / set-mark, which nothing
@@ -106,6 +112,10 @@ bindsym $mod+d exec fuzzel
 # program on the system, and Ctrl+C is the one key that must never go.
 ## Clipboard history
 bindsym $mod+c exec ~/.local/bin/uclip
+# Locks now instead of in ten minutes. Not $mod+Shift+l or anything two-handed:
+# the whole value of a lock key is that it fires as you stand up.
+## Lock the screen
+bindsym $mod+l exec ~/.local/bin/uidle lock
 # Straight into the AIO v2 radios, skipping the top menu. Harmless without the
 # board: the menu tells you aiov2_ctl isn't installed instead of doing nothing.
 ## Radio menu (AIO v2: SDR, LoRa, GPS)

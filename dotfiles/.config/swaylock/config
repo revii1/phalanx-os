@@ -1,0 +1,70 @@
+# Phalanx OS - swaylock
+#
+# Black, white and the one accent, like waybar, fuzzel, foot and the prompt.
+# No wallpaper and no screenshot-blur: a blurred screenshot is the contents of
+# your session drawn on the lock screen, which is most of what locking it was
+# for, and it costs a full-screen readback on a GPU that has better things to
+# do at 5% battery.
+#
+# THE PASSWORD IS YOUR UNIX PASSWORD. There is no other way past this screen:
+# tty1 autologins into Sway, so there is no second console to kill swaylock
+# from - an account with no password set cannot unlock, and the way back in is
+# ssh or the power button. `install.sh system` checks for this and says so.
+
+# --- Behaviour --------------------------------------------------------------
+# Enter on an empty field is a thumb resting on the keyboard, not an attempt.
+ignore-empty-password
+# The count is the difference between "I mistyped" and "someone tried".
+show-failed-attempts
+# Sticky modifiers (keyd) make Caps a real possibility, and a password field
+# shows nothing about why it keeps failing unless this is on.
+indicator-caps-lock
+
+# --- Indicator --------------------------------------------------------------
+# 720 px tall, so a ring the usual 100 px across is a third of the screen.
+indicator-radius=60
+indicator-thickness=6
+# `indicator-idle-visible` is deliberately NOT set. It would draw the ring for
+# as long as the machine sits there, which is a permanently lit region of panel
+# on the one screen whose whole point is that nothing is being lit. Left off,
+# the indicator appears when you touch a key and fades again.
+font=JetBrainsMono Nerd Font
+font-size=16
+
+# --- Colours ----------------------------------------------------------------
+color=000000
+
+ring-color=1a1a1a
+ring-clear-color=ffb000
+ring-ver-color=ff0055
+ring-wrong-color=ff0055
+
+key-hl-color=ff0055
+bs-hl-color=ffb000
+caps-lock-key-hl-color=ffb000
+caps-lock-bs-hl-color=ffb000
+
+# The disc inside the ring stays transparent - the ring alone is the whole
+# indicator, and a filled circle is just more lit pixels.
+inside-color=00000000
+inside-clear-color=00000000
+inside-ver-color=00000000
+inside-wrong-color=00000000
+
+line-color=00000000
+line-clear-color=00000000
+line-ver-color=00000000
+line-wrong-color=00000000
+
+separator-color=00000000
+
+text-color=ffffff
+text-clear-color=ffb000
+text-ver-color=ffffff
+text-wrong-color=ff0055
+
+# The layout box, for the caps-lock warning above and for the keymap name when
+# there is more than one to confuse a password with (the Sway config sets `pl`).
+layout-bg-color=000000
+layout-border-color=ff0055
+layout-text-color=ffffff

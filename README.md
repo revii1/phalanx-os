@@ -36,6 +36,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Terminal** | **foot** | Wayland-native, starts instantly, and small enough to configure in one screen. |
 | **Audio** | **PipeWire** | With `pulsemixer` as the TUI mixer. |
 | **Network** | **NetworkManager** | `wlctl` for one-list Wi-Fi switching, `nmtui` as the fallback that ships with NM itself. |
+| **Idle** | **swayidle + swaylock** | Dim at 1:30, panel off at 5:00, lock at 10:00. No suspend - the CM5 has none. |
 | **Keys** | **keyd** | One-shot modifiers, so no chord needs a second hand. |
 | **Radio** | **AIO v2** | Optional: RTL-SDR, LoRa and GPS on switchable rails. |
 
@@ -150,7 +151,7 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 
 * **`Ctrl + Space`** -> Opens **uCommander** (Global Action Menu)
     * `s` -> **System** (Wi-Fi, Audio, Bt)
-    * `p` -> **Power** (Shutdown, Reboot)
+    * `p` -> **Power** (Lock, auto-dim on/off, Shutdown, Reboot)
     * `f` -> **Files** (Quick jump to dirs)
     * `a` -> **Apps** (Launcher)
     * `c` -> **Clipboard** (Paste from history, delete an entry, wipe it)
@@ -162,6 +163,7 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 * **`Alt + Backspace`** -> Kill Window
 * **`Alt + D`** -> Fuzzel launcher
 * **`Alt + C`** -> Clipboard history
+* **`Alt + L`** -> Lock the screen
 * **`Alt + R`** -> Radio menu, straight to it
 * **`Alt + B`** -> Show/hide the status bar
 
@@ -324,6 +326,78 @@ copied secret. Nothing else is filtered - if something you did not want lands in
 there, `Ctrl + Space` `c` `d` removes that one entry and `w` empties the
 history.
 
+## Idle, Dimming and the Lock Screen
+
+**The CM5 cannot suspend.** BCM2712 has no S3, and the suspend-to-idle work in
+the Raspberry Pi kernel targets the old BCM2835 boards - on a Pi 5 or CM5 there
+is nothing to suspend to. Nothing in this repository calls `systemctl suspend`,
+there is no Suspend entry in the Power menu, and that is not an oversight: it
+would either refuse outright or hand you a device that needs the power button
+held down to come back.
+
+So idle here means **the panel**, which is where the current is anyway. On a 5"
+DSI panel the backlight LEDs are the largest single draw the compositor can
+switch off, and the display pipeline scanning out 1280x720 is the second.
+Three stages, softest first, each undone by any key or a nudge of the
+trackball:
+
+| After | Stage | What |
+| :--- | :--- | :--- |
+| **1:30** | dim | Backlight to 10%. Nothing else - instant to undo, and it is the stage that does most of the saving. |
+| **5:00** | blank | `output * power off`: backlight, DSI link and scanout all stop. |
+| **10:00** | lock | swaylock. By now the screen has been dark for five minutes. |
+
+**Blank before lock, deliberately.** Locking first is the stricter order and it
+buys nothing here: from 5:00 the screen is already off, so there is nothing on
+it to see. What the order does buy is picking the machine up after two minutes
+and getting your session back instead of a password prompt on a thumb keyboard.
+
+Stages and timeouts are in `.config/swayidle/config`, which is the file to
+edit. It calls `~/.local/bin/uidle` rather than `brightnessctl` and `swaylock`
+directly, because three of the four stages have a detail a one-liner gets
+wrong:
+
+* **Dim has to remember what it dimmed from**, and must never *brighten* the
+  screen. `brightnessctl set 10%` is an absolute 10%, so if you are reading at
+  5% in the dark, an idle "dim" would light the panel up. `uidle dim` resolves
+  the percentage against the panel's own maximum, leaves anything already
+  dimmer alone, and writes the previous value to `$XDG_RUNTIME_DIR` so
+  `undim` restores what you actually had.
+* **Lock must not stack.** The 10-minute timeout can land on a screen you
+  locked by hand nine minutes ago, and a second swaylock is a password prompt
+  you have to answer twice.
+* **A lock that fails to start is the worst outcome available**: the other
+  stages carry on, the screen goes dark, and the session is wide open to
+  whoever presses a key. `uidle lock` checks swaylock's exit status and says so
+  in `swaynag` rather than failing quietly.
+
+### Staying awake
+
+Reading a long page is exactly when nothing generates input, so
+**`Ctrl + Space` -> `p` -> `i`** stops idle management until you switch it back
+on. While it is off the bar grows an amber coffee cup - the only thing on the
+system that explains a screen which never blanks - and clicking the cup hands
+idle management back.
+
+`Alt + L` locks now instead of in ten minutes. `loginctl lock-session` reaches
+the same lock screen, so there is one of them however it was asked for.
+
+### The password is your Unix password
+
+There is no other way past the lock screen, and this machine has no back door:
+tty1 autologins straight into Sway, so there is no second console to kill
+swaylock from. **An account with no password set cannot unlock** - the way back
+in would be ssh or the power button. `./install.sh system` checks for that and
+tells you to run `sudo passwd`; if you would rather not have a lock screen at
+all, delete the `timeout 600` line from `.config/swayidle/config`.
+
+The lock screen is black with a `#ff0055` ring, and there is no
+blurred-screenshot background: a blurred screenshot is the contents of your
+session drawn on the lock screen, which is most of what locking it was for. The
+ring is not drawn until you touch a key, either - a permanently lit indicator
+is a lit region of panel on the one screen whose whole point is that nothing is
+being lit.
+
 ## The Prompt
 
 One line, because a two-line prompt costs a row of output per command and there
@@ -381,6 +455,12 @@ one reading on this bar you should not have to infer from a picture.
 The only exception is the pair of AIO v2 radio indicators, and they earn it: a
 powered rail is current drawn and, for LoRa, a radio transmitting. They appear
 only while that is true, and only on a machine that has the board.
+
+The **amber coffee cup** works the same way and for the same reason: it is
+there only while auto-dim has been switched off, because a screen that never
+blanks is a battery draining for a reason nothing else on the machine would
+explain. Clicking it hands idle management back. Amber rather than the accent,
+so it does not read as one more radio being live.
 
 24 px is a lot on a 720 px-tall panel, so `Alt + B` sends waybar `SIGUSR1` and it
 disappears until you ask for it back. Sway starts it through
@@ -471,8 +551,10 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/waybar/config.jsonc  style.css
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
+  .config/swayidle/config      dim / blank / lock timeouts
+  .config/swaylock/config      the lock screen
   .config/starship.toml
-  .local/bin/ucommander  ubar  uclip  urf  uhelp
+  .local/bin/ucommander  ubar  uclip  uidle  urf  uhelp
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
@@ -490,6 +572,10 @@ agree about something:
 * **`uclip`** - the clipboard history: the watchers Sway starts at login
   (`uclip watch`) and the Fuzzel picker behind `Alt+C`, so the binding, the
   watcher and the menu cannot disagree about which of them owns the history.
+* **`uidle`** - what `.config/swayidle/config` calls at each stage, plus the
+  swayidle process itself. Dimming has to remember what it dimmed from, and
+  every route to the lock screen - the timeout, `Alt+L`, the menu, logind -
+  has to land on one swaylock rather than stack a second.
 * **`urf`** - the AIO v2 rails and the radios behind them. The bar, the menus
   and the keybinding all go through it, so `SDR on` means one thing and there
   is one file to fix when it doesn't. `urf doctor` explains why the bar is not
@@ -510,6 +596,10 @@ agree about something:
   ~/.local/bin/uclip watch` line in the Sway config stops it being recorded at
   all; `--width` / `--lines` in `~/.local/bin/uclip` size the picker, and
   `-preview-width` next to them should match the width or entries get cut off.
+* **Screen dims / blanks / locks too soon or too late** -> the three `timeout`
+  lines in `.config/swayidle/config`, in seconds. Deleting one drops that
+  stage; deleting `timeout 600` means it never locks. `DIM_PERCENT` at the top
+  of `~/.local/bin/uidle` is how dark the dim goes.
 * **Sticky keys in the way** -> `system/etc/keyd/default.conf`, then
   `./install.sh system`. `sudo systemctl stop keyd` disables them outright.
 * **Packages** -> add a line to `packages.list`, re-run `./install.sh packages`.

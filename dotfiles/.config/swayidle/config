@@ -1,0 +1,52 @@
+# Phalanx OS - swayidle
+#
+# What idling can and cannot do on this machine, first, because it decides
+# everything below:
+#
+#   The CM5 has no suspend-to-RAM. BCM2712 has no S3, and the s2idle work in
+#   the RPi kernel targets the old BCM2835 boards - on a Pi 5 / CM5 there is
+#   nothing to suspend to. So there is no `systemctl suspend` in this file:
+#   it would either refuse or leave you holding a device that has to be power-
+#   cycled to come back. Idle here means the panel, not the SoC.
+#
+#   Which is where the current is anyway. On a 5" DSI panel the backlight LEDs
+#   are the single largest draw the compositor can switch off, and the display
+#   pipeline scanning out 1280x720 is the second.
+#
+# So three stages, softest first, each one reversible by any key or a nudge of
+# the trackball:
+#
+#   1:30  dim      the backlight down, nothing else. Instant to undo, and it
+#                  is the stage that does most of the saving.
+#   5:00  blank    panel power off - the DSI link and scanout stop too.
+#  10:00  lock     by which point the screen has been dark for five minutes.
+#
+# Blank before lock, deliberately. Locking first would be the stricter order,
+# but it buys nothing here: from 5:00 the screen is already off, so there is
+# nothing on it to see, and it means picking the machine up after two minutes
+# gets you your session back instead of a password prompt on a thumb keyboard.
+#
+# The timeouts are the knob. `uidle` is called rather than brightnessctl and
+# swaylock directly, because dimming has to remember what it dimmed from and
+# locking must not stack a second lock screen - see ~/.local/bin/uidle.
+#
+# Sway starts this with `exec_always ~/.local/bin/uidle start`.
+
+timeout 90 '~/.local/bin/uidle dim' resume '~/.local/bin/uidle undim'
+
+timeout 300 '~/.local/bin/uidle blank' resume '~/.local/bin/uidle unblank'
+
+timeout 600 '~/.local/bin/uidle lock'
+
+# `loginctl lock-session` and anything that asks logind to lock us - the same
+# lock as $mod+l, so there is one lock screen however it was reached.
+lock '~/.local/bin/uidle lock'
+
+# Nothing here suspends, but `systemctl suspend` typed by hand still should not
+# drop you back into an unlocked session if the CM5 ever grows the support.
+# swayidle is started with -w, so this finishes before the sleep proceeds.
+before-sleep '~/.local/bin/uidle lock'
+
+# And if it did suspend, the panel comes back on rather than staying dark and
+# looking like it never woke.
+after-resume '~/.local/bin/uidle unblank'
