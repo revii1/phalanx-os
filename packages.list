@@ -23,7 +23,18 @@ foot
 # all of which are already on this list.
 waybar
 fuzzel
+
+# --- Clipboard ---
+# Wayland keeps a selection in the process that made it: close the terminal you
+# copied from and the paste is gone. wl-clipboard is the access (wl-copy /
+# wl-paste), cliphist the history behind it, in ~/.cache/cliphist/db.
+#
+# cliphist and not clipse: it has no UI of its own, so the picker is fuzzel -
+# already here, already themed - instead of a second full-screen TUI with its
+# own theme file. It is also in trixie, so it gets security updates rather than
+# being another pinned download in install.sh. Driven by ~/.local/bin/uclip.
 wl-clipboard
+cliphist
 
 # --- Input ---
 # Sticky (one-shot) modifiers, at the evdev layer: the only way to get them

@@ -72,6 +72,12 @@ exec foot
 # ($mod+b). ubar replaces a running instance, so a reload leaves one bar.
 exec_always ~/.local/bin/ubar
 
+# Clipboard history. Wayland has no clipboard manager in the compositor - a
+# selection dies with the process that made it - so a pair of wl-paste watchers
+# records it into cliphist instead. Same shape as ubar: uclip clears the old
+# watchers first, so a reload does not stack them.
+exec_always ~/.local/bin/uclip watch
+
 # --- UCOMMANDER (Key to the system) ---
 # The one binding that is not on $mod: Ctrl+Space is the single most reachable
 # chord on this keyboard, and it costs nothing (^@ / set-mark, which nothing
@@ -95,6 +101,11 @@ bindsym $mod+Return exec foot
 bindsym $mod+BackSpace kill
 ## Run an application
 bindsym $mod+d exec fuzzel
+# Copying stays the terminal's own Ctrl+Shift+C - this is the history behind
+# it, as a fuzzel list. Not on Ctrl: sway would take the chord from every
+# program on the system, and Ctrl+C is the one key that must never go.
+## Clipboard history
+bindsym $mod+c exec ~/.local/bin/uclip
 # Straight into the AIO v2 radios, skipping the top menu. Harmless without the
 # board: the menu tells you aiov2_ctl isn't installed instead of doing nothing.
 ## Radio menu (AIO v2: SDR, LoRa, GPS)

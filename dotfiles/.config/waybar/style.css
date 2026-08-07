@@ -11,7 +11,7 @@
      * cap height, which is legible on a desk monitor and not on something you
      * hold. The glyphs in config.jsonc are what make it fit - each is one
      * cell, three narrower than the word it replaced. */
-    font-size: 18px;
+    font-size: 16px;
     /* GTK draws a 1px focus ring on hover otherwise. */
     border: none;
     border-radius: 0;

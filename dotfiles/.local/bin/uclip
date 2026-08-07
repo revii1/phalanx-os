@@ -1,0 +1,131 @@
+#!/bin/bash
+#
+# Phalanx OS - clipboard history.
+#
+# Wayland has no clipboard manager in the compositor: a selection lives in the
+# process that made it and dies with it. Close the terminal you copied from and
+# the paste is gone. Two pieces fix that, and both are on packages.list:
+#
+#   wl-clipboard  wl-copy / wl-paste, the actual clipboard access
+#   cliphist      a history behind them, in ~/.cache/cliphist/db
+#
+# cliphist rather than clipse because it has no UI of its own. It prints the
+# history as lines and takes a line back on stdin, which means the picker is
+# fuzzel - the same launcher as $mod+d and every uCommander menu, themed once
+# in ~/.config/fuzzel/fuzzel.ini. clipse would have brought a second full-screen
+# TUI with its own theme file to keep in sync with that one, for the same list.
+# It is also packaged in trixie, so it is an apt line rather than a pinned
+# download in install.sh's `tools` stage.
+#
+# One script because three things have to agree about the history: the sway
+# binding ($mod+c), the watcher sway starts at login, and the uCommander menu.
+
+set -u
+
+# The watcher processes, matched exactly as they are spawned below. Used to
+# clear the old pair before starting a new one - see `watch`.
+WATCH_PATTERN='wl-paste --type (text|image) --watch cliphist store'
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Nothing here works without cliphist, and a binding that silently does nothing
+# is worse than an error. `notify-send` is not on this system by default, so the
+# complaint goes somewhere it will actually be read: a floating terminal, the
+# same one the help sheet uses.
+require_cliphist() {
+    have cliphist && return 0
+    if have foot; then
+        foot --app-id=phalanx-help -e sh -c \
+            'echo "uclip: cliphist is not installed."; echo; echo "  sudo apt install cliphist"; echo; printf "[Enter] "; read _' &
+    fi
+    echo "uclip: cliphist not installed" >&2
+    exit 1
+}
+
+# --- The watcher ------------------------------------------------------------
+# Two wl-paste instances, not one: --watch is per MIME family, so a single
+# `--type text` watcher records everything you copy out of a terminal and
+# silently drops every screenshot.
+#
+# Started from sway's exec_always, which fires again on every config reload
+# ($mod+Shift+c) - so this kills the previous pair first, the same way ubar
+# does for waybar. Without that, a few reloads leave you with six watchers all
+# writing the same entry to the same bbolt db.
+#
+# cliphist skips anything carrying the x-kde-passwordManagerHint mime type, so
+# a password manager that sets it stays out of the history on its own.
+cmd_watch() {
+    require_cliphist
+    pkill -f "$WATCH_PATTERN" 2>/dev/null
+
+    for _ in {1..20}; do
+        pgrep -f "$WATCH_PATTERN" >/dev/null || break
+        sleep 0.1
+    done
+
+    wl-paste --type text  --watch cliphist store &
+    wl-paste --type image --watch cliphist store &
+}
+
+# --- The picker -------------------------------------------------------------
+# `cliphist list` prints "<id>\t<preview>"; `cliphist decode` reads that same
+# line back on stdin and prints the original bytes, images included - which is
+# why the whole selected line is piped on rather than cut down to the id.
+#
+# -preview-width matches the fuzzel --width below. cliphist truncates at 100
+# columns by default, so without it every line is cut off screen and the tail
+# of the list is a column of identical-looking fragments.
+#
+# --width / --lines override fuzzel.ini for this menu only: 28x6 is right for
+# "w. Wi-Fi (nmtui)" and useless for a page of copied text. 64x12 is ~62% of
+# the 1280 px width and ~300 px of the 720 px height, so what is behind the
+# picker is still visible.
+#
+# The empty check is the Escape case: fuzzel prints nothing when it is
+# cancelled, and `cliphist decode` on empty input errors out and clobbers the
+# clipboard you were trying to keep.
+#
+# require_cliphist is the caller's job, not this function's: `$(pick ...)` is a
+# subshell, so an `exit 1` in here would only end the subshell and the caller
+# would carry on with an empty selection - the missing-cliphist case would look
+# exactly like pressing Escape.
+pick() {
+    cliphist list -preview-width 62 |
+        fuzzel --dmenu --prompt "$1" --width 64 --lines 12
+}
+
+cmd_pick() {
+    require_cliphist
+    local sel; sel="$(pick 'CLIP > ')"
+    [ -n "$sel" ] || return 0
+    cliphist decode <<<"$sel" | wl-copy
+}
+
+# Deleting is its own entry rather than a key inside the picker: fuzzel is a
+# filter, it has no second action to bind. Being a separate prompt also means
+# the destructive one cannot be reached by hitting Enter on the list you opened
+# to paste from.
+cmd_delete() {
+    require_cliphist
+    local sel; sel="$(pick 'DELETE > ')"
+    [ -n "$sel" ] || return 0
+    cliphist delete <<<"$sel"
+}
+
+# The whole history, for when something went into it that should not have.
+cmd_wipe() {
+    require_cliphist
+    case "$(printf 'n. No, keep it\ny. Yes, wipe everything\n' |
+            fuzzel --dmenu --prompt 'WIPE ALL? > ' | cut -d'.' -f1)" in
+        y) cliphist wipe ;;
+    esac
+}
+
+case "${1:-}" in
+    ""|pick)  cmd_pick ;;
+    watch)    cmd_watch ;;
+    delete)   cmd_delete ;;
+    wipe)     cmd_wipe ;;
+    list)     require_cliphist; cliphist list ;;
+    *)        echo "usage: uclip [pick|watch|delete|wipe|list]" >&2; exit 2 ;;
+esac

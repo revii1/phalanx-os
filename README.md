@@ -30,6 +30,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | **Shell** | **Zsh** | Configured for speed. |
 | **Prompt** | **Starship** | One line, ASCII markers, and only the modules this machine has a use for. |
 | **Launcher** | **Fuzzel** | Minimalist, keyboard-centric application launcher. |
+| **Clipboard** | **wl-clipboard + cliphist** | History that outlives the window you copied from, picked from a Fuzzel list with `Alt + C`. |
 | **Files** | **Yazi** | Blazing fast async file manager written in Rust. |
 | **Editor** | **Helix** | Modal editing modernized. Post-Vim. |
 | **Terminal** | **foot** | Wayland-native, starts instantly, and small enough to configure in one screen. |
@@ -152,6 +153,7 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
     * `p` -> **Power** (Shutdown, Reboot)
     * `f` -> **Files** (Quick jump to dirs)
     * `a` -> **Apps** (Launcher)
+    * `c` -> **Clipboard** (Paste from history, delete an entry, wipe it)
     * `w` -> **Window** (Float, split, fullscreen, bar)
     * `r` -> **Radio** (AIO v2: SDR, LoRa, GPS, power rails) - only with the board
     * `h` -> **Help** (the key list below)
@@ -159,6 +161,7 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 * **`Alt + Enter`** -> Spawn Terminal
 * **`Alt + Backspace`** -> Kill Window
 * **`Alt + D`** -> Fuzzel launcher
+* **`Alt + C`** -> Clipboard history
 * **`Alt + R`** -> Radio menu, straight to it
 * **`Alt + B`** -> Show/hide the status bar
 
@@ -269,6 +272,57 @@ userland binds.
 The modifier is one line - `set $mod Mod1` at the top of
 `dotfiles/.config/sway/config`. Swap it for `Mod4` if you ever add an external
 keyboard with a real Super key.
+
+## Clipboard History
+
+Wayland has no clipboard manager in the compositor. A selection lives in the
+process that made it and dies with it: close the terminal you copied out of and
+the paste is gone, with nothing to say it happened. Two packages fix that, and
+both are plain apt lines in `packages.list`:
+
+* **`wl-clipboard`** - `wl-copy` / `wl-paste`, the actual clipboard access.
+* **`cliphist`** - a history behind it, in `~/.cache/cliphist/db`.
+
+Copying does not change: it is still the terminal's own `Ctrl + Shift + C`, or
+whatever the program you are in uses. What is new is everything you copied
+*before* that:
+
+* **`Alt + C`** -> the history as a Fuzzel list. Type to filter, Enter to put
+  that entry back on the clipboard, then paste as usual.
+* **`Ctrl + Space` -> `c`** -> the same picker, plus deleting one entry and
+  wiping the lot.
+
+Images are in there too - screenshots show up as
+`[[ binary data 41 KiB png 1280x720 ]]` and come back as the image, byte for
+byte.
+
+**Why cliphist and not clipse.** cliphist has no UI of its own: it prints the
+history as lines and takes a line back on stdin. That makes the picker Fuzzel -
+the same launcher as `Alt + D` and every uCommander menu, themed once in
+`.config/fuzzel/fuzzel.ini`. clipse is a full-screen Bubble Tea TUI, so it would
+have brought a second theme file to keep in sync with that one, a second set of
+navigation keys, and a floating-window rule, all for the same list. cliphist is
+also in trixie, so it is an apt line that gets security updates rather than
+another pinned download in the `tools` stage.
+
+**How it records.** Sway starts a pair of watchers at login:
+
+```
+exec_always ~/.local/bin/uclip watch
+```
+
+Two, not one, because `wl-paste --watch` is per MIME family - a lone
+`--type text` watcher records everything you copy in a terminal and silently
+drops every screenshot. `exec_always` fires again on each config reload, so
+`uclip watch` kills the previous pair first, the same way `ubar` does for
+waybar; without that a few reloads leave you with six watchers writing the same
+entry to the same database.
+
+**Passwords.** cliphist skips anything carrying the
+`x-kde-passwordManagerHint` mime type, which is what password managers set on a
+copied secret. Nothing else is filtered - if something you did not want lands in
+there, `Ctrl + Space` `c` `d` removes that one entry and `w` empties the
+history.
 
 ## The Prompt
 
@@ -418,7 +472,7 @@ dotfiles/         mirrors $HOME, symlinked file by file
   .config/fuzzel/fuzzel.ini
   .config/foot/foot.ini
   .config/starship.toml
-  .local/bin/ucommander  ubar  urf  uhelp
+  .local/bin/ucommander  ubar  uclip  urf  uhelp
 system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
@@ -426,13 +480,16 @@ system/           files that need root, installed (not linked)
   etc/systemd/system/getty@tty1.service.d/autologin.conf.in
 ```
 
-Three scripts sit in `~/.local/bin`, and each one exists because more than one
-thing needs to agree about something:
+The scripts in `~/.local/bin` each exist because more than one thing needs to
+agree about something:
 
 * **`ucommander`** - the menus. Also takes a submenu name (`ucommander radio`),
   which is what `Alt+R` runs.
 * **`ubar`** - starts waybar, replacing any instance already running, so a
   config reload never leaves you with two bars.
+* **`uclip`** - the clipboard history: the watchers Sway starts at login
+  (`uclip watch`) and the Fuzzel picker behind `Alt+C`, so the binding, the
+  watcher and the menu cannot disagree about which of them owns the history.
 * **`urf`** - the AIO v2 rails and the radios behind them. The bar, the menus
   and the keybinding all go through it, so `SDR on` means one thing and there
   is one file to fix when it doesn't. `urf doctor` explains why the bar is not
@@ -449,6 +506,10 @@ thing needs to agree about something:
   `.config/foot/foot.ini` and `.config/fuzzel/fuzzel.ini`. Pixels, not points,
   and deliberately: this panel is ~290 DPI, and a point size sent through that
   either fills the screen with 30 columns or shrinks to something unreadable.
+* **Clipboard history off / bigger / smaller** -> the `exec_always
+  ~/.local/bin/uclip watch` line in the Sway config stops it being recorded at
+  all; `--width` / `--lines` in `~/.local/bin/uclip` size the picker, and
+  `-preview-width` next to them should match the width or entries get cut off.
 * **Sticky keys in the way** -> `system/etc/keyd/default.conf`, then
   `./install.sh system`. `sudo systemctl stop keyd` disables them outright.
 * **Packages** -> add a line to `packages.list`, re-run `./install.sh packages`.

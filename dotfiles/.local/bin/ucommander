@@ -28,6 +28,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # the clone.
 BIN="$(cd "$(dirname "$0")" && pwd)"
 urf() { "$BIN/urf" "$@"; }
+uclip() { "$BIN/uclip" "$@"; }
 
 # --- Files ------------------------------------------------------------------
 menu_files() {
@@ -49,6 +50,20 @@ menu_system() {
         w) foot -e nmtui ;;
         a) foot -e pulsemixer ;;
         t) foot -e btop ;;
+    esac
+}
+
+# --- Clipboard --------------------------------------------------------------
+# The picker itself is one binding away ($mod+c), so this menu exists for the
+# other two: deleting one entry and wiping the lot. They are deliberately not
+# keys inside the picker - fuzzel is a filter, it has no second action to bind,
+# and a destructive one is the last thing that should sit under Enter on the
+# list you opened to paste from.
+menu_clip() {
+    case "$(menu "CLIPBOARD > " "p. Paste from history\nd. Delete an entry\nw. Wipe the history")" in
+        p) uclip pick ;;
+        d) uclip delete ;;
+        w) uclip wipe ;;
     esac
 }
 
@@ -114,7 +129,7 @@ menu_radio() {
 
 # --- Main -------------------------------------------------------------------
 main_menu() {
-    local items="a. Apps\nf. Files\ns. System\np. Power\nw. Window"
+    local items="a. Apps\nf. Files\nc. Clipboard\ns. System\np. Power\nw. Window"
     have aiov2_ctl && items="$items\nr. Radio"
     # Last, because it is the entry you stop needing - and the one you must be
     # able to find without knowing anything.
@@ -124,6 +139,7 @@ main_menu() {
         # in app mode and spawns the .desktop entry itself, printing nothing.
         a) fuzzel ;;
         f) menu_files ;;
+        c) menu_clip ;;
         s) menu_system ;;
         p) menu_power ;;
         w) menu_window ;;
@@ -137,11 +153,12 @@ show_help() { foot --app-id=phalanx-help -e "$BIN/uhelp"; }
 case "${1:-}" in
     "")       main_menu ;;
     files)    menu_files ;;
+    clip)     menu_clip ;;
     system)   menu_system ;;
     power)    menu_power ;;
     window)   menu_window ;;
     radio)    menu_radio ;;
     rails)    menu_rails ;;
     help)     show_help ;;
-    *)        echo "usage: ucommander [files|system|power|window|radio|rails|help]" >&2; exit 2 ;;
+    *)        echo "usage: ucommander [files|clip|system|power|window|radio|rails|help]" >&2; exit 2 ;;
 esac

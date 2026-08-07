@@ -124,7 +124,7 @@ preamble() {
   so Alt + Shift + -> is three taps, one finger. Holding them still works.
 
   ${A}THE MENUS${R}  (Ctrl + Space, then a letter)
-  ${D}a${R} Apps     ${D}f${R} Files    ${D}s${R} System   ${D}p${R} Power    ${D}w${R} Window   ${D}r${R} Radio*   ${D}h${R} Help
+  ${D}a${R} Apps     ${D}f${R} Files    ${D}c${R} Clipboard  ${D}s${R} System   ${D}p${R} Power    ${D}w${R} Window   ${D}r${R} Radio*   ${D}h${R} Help
   ${D}* with the AIO v2 board only${R}
 EOF
 }
