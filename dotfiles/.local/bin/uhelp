@@ -39,6 +39,17 @@ render() {
     awk -v A="$A" -v D="$D" -v R="$R" '
     function pretty_keys(k,   out) {
         out = k
+        # The media keys arrive as XF86 keysyms, which are what sway needs and
+        # nothing anyone wants to read in a cheat sheet. No "+" in any of these
+        # replacements: the +-splitting below would find it and blow it out to
+        # " + ", leaving "Vol  +" with a hole in the middle. Which physical
+        # chord sends each one is firmware-specific, so that belongs in the
+        # label on the binding, not in here.
+        gsub(/XF86AudioRaiseVolume/,   "Vol Up",     out)
+        gsub(/XF86AudioLowerVolume/,   "Vol Down",   out)
+        gsub(/XF86AudioMute/,          "Vol Mute",   out)
+        gsub(/XF86MonBrightnessUp/,    "Bright Up",  out)
+        gsub(/XF86MonBrightnessDown/,  "Bright Down", out)
         gsub(/\$mod/, MOD, out)
         gsub(/\+/, " + ", out)
         gsub(/Left/,  "<-", out); gsub(/Right/, "->", out)
@@ -92,6 +103,11 @@ render() {
     /^bindsym[ \t]/ {
         line = $0
         sub(/^bindsym[ \t]+/, "", line)
+        # `bindsym --locked XF86AudioMute exec ...` - the flags sit between the
+        # word and the keys, so taking the first token blind would print
+        # "--locked" as the shortcut. Strip them: they are how the binding
+        # behaves, not something to press.
+        while (sub(/^--[a-z-]+[ \t]+/, "", line)) { }
         keys = line; sub(/[ \t].*$/, "", keys)
         cmd  = line; sub(/^[^ \t]+[ \t]+/, "", cmd)
 

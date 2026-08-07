@@ -195,6 +195,47 @@ bindsym $mod+v split horizontal
 ## Fold them back into tabs
 bindsym $mod+Shift+v layout tabbed
 
+# --- SOUND & SCREEN ---
+# No $mod chord for any of this, and that is deliberate: the keyboard already
+# has the keys. The ClusterM firmware sends volume *and* brightness as USB
+# Consumer Control codes, which arrive here as XF86 keysyms - so the physical
+# key does the physical thing, and a chord would only be a second way to do it.
+#
+#     Vol            -> volume down        Fn + ,   -> brightness down
+#     Shift + Vol    -> volume up          Fn + .   -> brightness up
+#     Fn + Vol       -> mute
+#
+# A binding for a keysym this keyboard never sends costs nothing - sway keeps
+# it and it simply never fires - so these stay put on stock firmware too, where
+# only the volume half of the list exists.
+#
+# --locked on all five: they are the bindings you want while swaylock is up.
+# Music does not stop being too loud because the screen is locked, and a panel
+# you cannot read is a panel you cannot type the password into.
+
+# wpctl ships with wireplumber, same as the bar's mute click; pactl would mean
+# pulling in pulseaudio-utils for one command. -l 1.0 is the ceiling - without
+# it "louder" keeps going past 100% into software gain, which on this speaker
+# is distortion rather than volume.
+## Volume down (Vol)
+bindsym --locked XF86AudioLowerVolume exec wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%-
+## Volume up (Shift + Vol)
+bindsym --locked XF86AudioRaiseVolume exec wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+## Mute / unmute (Fn + Vol)
+bindsym --locked XF86AudioMute exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+
+# 5% to match the bar's scroll step, so the two ways of changing brightness
+# move it by the same amount. brightnessctl's own floor is 1, so no press can
+# land on a black panel with no way back. It writes through logind, which is
+# why this needs no root - see the backlight module in waybar/config.jsonc.
+#
+# If a press changes nothing, the panel's max_brightness is under 20 and a 5%
+# delta truncates to zero: check `brightnessctl max` and raise the step.
+## Screen dimmer (Fn + ,)
+bindsym --locked XF86MonBrightnessDown exec brightnessctl -q set 5%-
+## Screen brighter (Fn + .)
+bindsym --locked XF86MonBrightnessUp exec brightnessctl -q set 5%+
+
 # --- INPUT ---
 # Sticky modifiers are NOT set here. There is no xkb option for them - AccessX
 # sticky keys are an X server feature, and neither sway nor xkbcommon has an

@@ -196,6 +196,24 @@ We introduced a modal menu system called **uCommander**. Instead of memorizing c
 * **`Alt + R`** -> Radio menu, straight to it
 * **`Alt + B`** -> Show/hide the status bar
 
+Volume and brightness are not on `Alt` at all - the keyboard already has the
+keys, and a chord would only be a second way to press them. They are bound by
+their `XF86` keysym, so what you press is whatever your keyboard firmware
+sends. On the stock firmware that is the volume key; on
+[ClusterM's firmware](https://github.com/ClusterM/uconsole-keyboard) it is the
+full set:
+
+| Key | Does |
+| :--- | :--- |
+| `Vol` / `Shift + Vol` | Quieter / louder, in 5% steps, capped at 100% |
+| `Fn + Vol` | Mute / unmute |
+| `Fn + ,` / `Fn + .` | Screen dimmer / brighter |
+
+All five keep working while the screen is locked - music does not stop being
+too loud because swaylock is up, and a panel too dark to read is a panel you
+cannot type the password into. A binding for a key your firmware never sends
+costs nothing, so the brightness pair sits in the config either way.
+
 Every menu entry is `<letter>. <label>`, and only the letter is read back: type
 the letter or thumb down to the line, whichever your hand is already doing.
 Nothing depends on where an entry sits in the list.
