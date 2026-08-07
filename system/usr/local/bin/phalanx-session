@@ -1,0 +1,60 @@
+#!/bin/sh
+#
+# Phalanx OS - the session greetd starts.
+#
+# Installed to /usr/local/bin by `./install.sh system`, and named by two
+# things: the `--cmd` in /etc/greetd/config.toml and the Exec= line in
+# /usr/share/wayland-sessions/phalanx.desktop (which is the entry tuigreet's
+# F3 menu offers and remembers per user).
+#
+# This exists because greetd does not run your login shell. It execs
+#
+#     /bin/sh -c '[ -f /etc/profile ] && . /etc/profile; ...; exec <command>'
+#
+# as you, which sources /etc/profile and ~/.profile and nothing else - so
+# ~/.zshenv and ~/.zprofile, where this environment used to come from back when
+# tty1 autologged in to zsh, are never read. Everything Sway needs to inherit
+# therefore has to be set here instead. /bin/sh and not bash, because that is
+# the shell greetd already started and this file is four variables and a
+# compositor.
+#
+# Keep it in sync with ~/.zshenv and ~/.zprofile, which is where the same
+# variables are set for the fallback path (no greetd: tty1 autologin -> zsh).
+
+# ~/.local/bin is where ucommander, ubar, uclip, uidle, urf and uhelp live, and
+# Sway hands its environment to everything it spawns - so a PATH without it is
+# a menu that opens, highlights the entry you picked, and does nothing. Same
+# guard as .zshenv: this may run under a shell that already added it.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$HOME/.local/bin:$PATH"; export PATH ;;
+esac
+
+export XDG_CURRENT_DESKTOP=sway
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+
+mkdir -p "$HOME/.local/state"
+
+# Deliberately not `exec sway`: a Sway that dies takes the session with it, and
+# under a login manager that means the greeter reappearing with no explanation
+# at all - the failure looks exactly like a login that did not take. greetd
+# connects this process to the VT, so the tail below lands on the screen you
+# are looking at, and the wait is what makes it readable before the greeter
+# paints over it.
+sway >"$HOME/.local/state/sway.log" 2>&1
+status=$?
+
+if [ "$status" -ne 0 ]; then
+    printf '\n\033[1;31m!!!\033[0m sway exited with status %s\n' "$status"
+    printf '    log: ~/.local/state/sway.log\n\n'
+    tail -n 15 "$HOME/.local/state/sway.log" 2>/dev/null
+    printf '\n    Enter returns to the login screen. Ctrl+Alt+F2 is a plain TTY.\n'
+    # The `|| sleep` is the case where stdin is not the VT after all: read
+    # returns on EOF immediately, and without it the message would flash past
+    # at exactly the moment it was needed. /bin/sh here is dash, whose read
+    # has no -t, so this is the timeout.
+    read -r _ || sleep 60
+fi
+
+exit "$status"

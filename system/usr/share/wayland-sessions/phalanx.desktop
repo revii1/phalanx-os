@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Phalanx OS
+Comment=Sway, thumb-driven, with the bar, the menus and the idle stages
+Exec=/usr/local/bin/phalanx-session
+Type=Application
+DesktopNames=sway

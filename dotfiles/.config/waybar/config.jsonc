@@ -144,8 +144,9 @@
     },
 
     "backlight": {
-        // brightnessctl goes through logind, so the autologin session on tty1
-        // is allowed to write the panel brightness without root.
+        // brightnessctl goes through logind, so the session on tty1 - greetd
+        // opens it through PAM like any login - is allowed to write the panel
+        // brightness without root.
         "format": "󰃞 {percent}%",
         "tooltip-format": "Backlight {percent}%",
         "on-scroll-up": "brightnessctl set 5%+",

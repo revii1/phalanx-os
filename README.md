@@ -25,6 +25,7 @@ Built for hackers, sysadmins, and cyberdeck enthusiasts who live in the terminal
 | :--- | :--- | :--- |
 | **Base** | ak-rex ClockworkPi Debian 13 (Trixie) lite | Maintained uConsole image: patched kernel, DT overlays, audio quirks. |
 | **Kernel** | `7.1.4-v8+` (ClockworkPi/RPi) | Full hardware support for CM5, Screen, Battery & AIO v2. |
+| **Login** | **greetd + tuigreet** | A TUI login screen on tty1, remembering the last user. Stops the moment you are in - no display manager sits in RAM all session. |
 | **WM** | **Sway** | Wayland-native, lightweight, rock-solid tiling. |
 | **Bar** | **Waybar** | 24 px of battery, signal, brightness and load. Toggles away with `Alt + B`. |
 | **Shell** | **Zsh** | Configured for speed. |
@@ -89,7 +90,7 @@ git clone https://github.com/TWOJE_USER/phalanx-os.git ~/phalanx-os
 sudo reboot
 ```
 
-You come back up auto-logged in on tty1 with Sway running.
+You come back up on the login screen, in your Unix password, and Sway starts.
 
 **Keep the clone.** The dotfiles in `$HOME` are symlinks into it - delete it and you delete your config.
 
@@ -109,7 +110,7 @@ git pull && ./install.sh
 | `packages` | `apt install` everything in `packages.list`. | Every name is already installed - checked against `dpkg` first, so a no-op run costs no `apt-get update`. |
 | `tools` | **yazi**, **helix**, **wlctl** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
 | `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. | The link already points at this clone. Links left over by files *deleted* from the repo are removed. |
-| `system` | tty1 autologin for *your* user, `phalanx.txt` boot tweaks, keyd sticky modifiers, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
+| `system` | The login screen (greetd + tuigreet on tty1, the banner, the session), `phalanx.txt` boot tweaks, keyd sticky modifiers, the console palette, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
 | `aio` | The HackerGadgets AIO v2 expansion - see below. | Included in a default run **only on a machine that already has it**. |
 
 The `aio` stage is the one thing "no arguments does everything" does not apply
@@ -134,10 +135,18 @@ Naming any stage runs exactly those, in the order you name them:
 Notes on the `system` stage, all inherited from what the base image does and
 doesn't do:
 
-* **`getty@tty1` is enabled explicitly.** The base image has no
+* **`getty@tty1` is disabled and `greetd` takes that VT.** The base image has no
   `getty.target.wants` at all, `getty-static.service` is skipped because dbus is
-  installed, and logind only spawns a getty once you switch VTs by hand. Without
-  this the boot completes and then sits at the last systemd message, forever.
+  installed, and logind only spawns a getty once you switch VTs by hand - so
+  without *something* claiming tty1 the boot completes and then sits at the last
+  systemd message, forever. That something used to be a getty with an autologin
+  drop-in; it is the login screen now, and the installer removes the drop-in it
+  wrote on earlier runs. Exactly one of the two is ever set up: a getty and
+  greetd on one VT read the same keyboard, and the login screen looks frozen.
+* **The default target becomes `graphical.target`.** greetd's only `[Install]`
+  line is `Alias=display-manager.service`, and `display-manager` is what
+  `graphical.target` pulls in - enabling the unit on an image that boots to
+  `multi-user.target` would otherwise do nothing at all.
 * **`NetworkManager-wait-online` is disabled** - it otherwise fails red after a
   90 s timeout on a device with no network configured yet.
 * **`userconfig.service`** (the Raspberry Pi first-boot user wizard on tty8) is
@@ -146,15 +155,24 @@ doesn't do:
   overlays, so we only append `include phalanx.txt` to it and keep our tweaks in
   that separate file - firmware upgrades don't fight us.
 
-If Sway ever fails to start, `.zprofile` deliberately does not `exec` it: you
-get a shell on tty1 and the reason in `~/.local/state/sway.log`.
+If Sway ever fails to start, neither path `exec`s it: `/usr/local/bin/phalanx-session`
+prints the tail of `~/.local/state/sway.log` on the VT and waits for Enter
+before handing the machine back to the greeter, and `.zprofile` (the no-greetd
+fallback) drops you to a shell on tty1 with the same log.
 
-**`PATH` is set in `.zshenv`, not `.zshrc`**, and that is load-bearing. zsh
-reads `.zshenv` → `.zprofile` → `.zshrc`, and `.zprofile` is what starts Sway -
-so a `PATH` exported from `.zshrc` lands *after* the compositor already has its
-environment. Everything Sway spawns (waybar, the menus, anything they launch)
-would then run without `~/.local/bin` on `PATH`. That failure is invisible: the
+**`~/.local/bin` has to be on `PATH` before Sway starts**, and there are two
+files that make sure of it because there are two ways in. Sway hands its
+environment to everything it spawns, so a `PATH` fixed up later - from
+`.zshrc`, say - lands *after* the compositor already has one, and waybar, the
+menus and anything they launch run without it. That failure is invisible: the
 menu opens, the entry highlights, and nothing happens.
+
+* **`.zshenv`, not `.zshrc`**, on the autologin path: zsh reads `.zshenv` →
+  `.zprofile` → `.zshrc`, and `.zprofile` is what starts Sway.
+* **`/usr/local/bin/phalanx-session`** on the greetd path, which reads *none* of
+  those: greetd runs the session as `/bin/sh -c`, sourcing `/etc/profile` and
+  `~/.profile` and nothing else. The three exports at the top of that script are
+  `.zprofile`'s, kept in step by hand.
 
 ## Thumb Controls (The "uCommander")
 
@@ -337,6 +355,128 @@ copied secret. Nothing else is filtered - if something you did not want lands in
 there, `Ctrl + Space` `c` `d` removes that one entry and `w` empties the
 history.
 
+## The Login Screen
+
+`greetd` on tty1, running `tuigreet`. It is the first thing the machine shows
+after the kernel stops talking, and the last thing running from it once you are
+in - greetd stops the greeter the moment authentication succeeds and starts your
+session in its place, so a logged-in Phalanx is paying for one small daemon
+waiting on a socket, not a display manager parked in RAM for the whole session.
+
+```
+                                   21:47   Fri 07 Aug
+┌─ Authenticate on phalanx ────────────────────────────────────────────────────────────┐
+│                                                                                      │
+│                                                                                      │
+│  . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   │
+│                                                                                      │
+│  ########    ##      ##    ######    ##            ######    ##      ##  ##      ##  │
+│  ##      ##  ##      ##  ##      ##  ##          ##      ##  ####    ##    ##  ##    │
+│  ########    ##########  ##########  ##          ##########  ##  ##  ##      ##      │
+│  ##          ##      ##  ##      ##  ##          ##      ##  ##    ####    ##  ##    │
+│  ##          ##      ##  ##      ##  ##########  ##      ##  ##      ##  ##      ##  │
+│                                                                                      │
+│                         the opposable thumb driven cyberdeck                         │
+│  . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   │
+│                                                                                      │
+│                             Linux 7.1.4-v8+  ::  phalanx                             │
+│                                                                                      │
+│  Username: mac                                                                       │
+│                                                                                      │
+│  Password: ******                                                                    │
+│                                                                                      │
+│                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+                           F2 command   F3 session   F4 power
+```
+
+**No compositor runs before you log in.** A graphical greeter means a second
+Wayland session - compositor, terminal, wallpaper - started for a password box
+and torn down again, on a machine whose entire userland is terminals. tuigreet
+draws on the bare VT instead, which the kernel has already rotated for us
+(`fbcon=rotate:1` in the base image's `cmdline.txt`, the console-side twin of
+`output DSI-1 transform 90`), so the greeter arrives the moment systemd reaches
+it and costs a few megabytes until it exits.
+
+**The banner is `/etc/issue`**, which is also what `agetty` prints on tty2-tty6:
+one file that says what this machine is, on every console it has. ASCII and
+nothing else, deliberately - the console font is 256 glyphs of Terminus and has
+no Private Use Area, so a Nerd Font logo there is a row of blank boxes, and
+`█`-style block art is a gamble on which subset `console-setup` compiled. `#`
+always renders. Every line is padded to the same 82 columns, because tuigreet
+centres each line of the greeting independently and lines of differing width
+would zigzag.
+
+**It is in the right red.** The VT has sixteen colours and a hard-coded idea of
+what they look like: its `red` is `#aa0000`. tuigreet themes by colour *name*
+(it is a ratatui app on a 16-colour console; so is the starship prompt on
+tty2), so rather than teach either of them a hex value they cannot use,
+`/etc/vtrgb` redefines the palette itself to the sixteen colours in
+`.config/foot/foot.ini`. After that the greeter, the boot messages and a shell
+on `Ctrl+Alt+F2` are all drawn in the `#ff0055` that waybar, fuzzel, the tab
+strip and the lock ring use. It is applied by `phalanx-vtrgb.service`, one
+`setvtrgb` at boot, ordered before greetd.
+
+### It remembers who you are
+
+`--remember` and `--remember-user-session` keep the last successful username and
+the session it started in `/var/cache/tuigreet`, so the daily case is: wake the
+machine, see your name already in the field, type your password, Enter. The
+installer creates that directory owned by `_greetd` (the greeter account
+Debian's greetd package makes) - tuigreet writes as that user and forgets
+everything silently if it cannot, which looks exactly like the flags not
+working.
+
+Enter on an *empty* username field opens a menu of the real accounts (uid ≥
+1000) instead, which is the other half of not typing a username on a thumb
+keyboard. Typing one still works, and is how you reach an account the filter
+hides.
+
+| Key | What |
+| :--- | :--- |
+| `F2` | Edit the command this login will run. |
+| `F3` | Pick a session: **Phalanx OS** (this repo's Sway) or plain **Sway**. Remembered per user. |
+| `F4` | Shutdown / reboot, without logging in first. |
+
+`F4` and not tuigreet's default `F12`: the F-row on this keyboard is a `Fn`
+chord, and F2/F3/F4 in a row is one thumb.
+
+### What a login starts
+
+`/usr/local/bin/phalanx-session`, which is also the `Exec=` of
+`/usr/share/wayland-sessions/phalanx.desktop` - the entry `F3` offers. It sets
+`PATH`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_TYPE` and `MOZ_ENABLE_WAYLAND`, then
+runs Sway with its output in `~/.local/state/sway.log`.
+
+It exists because **greetd does not run your login shell**. It execs
+`/bin/sh -c 'exec <command>'` as you, with `/etc/profile` and `~/.profile`
+sourced and nothing more, so `~/.zshenv` and `~/.zprofile` - where that
+environment came from when tty1 autologged into zsh - are never read on this
+path. The two files hold the same exports and have to be changed together.
+
+Logging out (`Alt + Shift + E`, or `Ctrl + Space` → `p` → `e`) ends the session
+and greetd puts the greeter straight back, which is also how you reach a second
+account without rebooting.
+
+### If it does not come up
+
+The greeter has the panel, but nothing has the other VTs: `Ctrl + Alt + F2`
+still gets a login prompt, and ssh still works. From either,
+`journalctl -u greetd -b` is where a bad `command =` line in
+`/etc/greetd/config.toml` says so.
+
+To go back to booting straight into Sway, uncomment the `[initial_session]`
+block at the bottom of it and put your username in: greetd runs that once per
+boot and shows the greeter only after you log out. `sudo systemctl disable
+greetd` plus re-enabling `getty@tty1` is the fuller retreat - `.zprofile` still
+starts Sway on an autologged tty1, and that is why it is still there.
+
+**Edit the copy in the repo, not the one in `/etc`.** Unlike the dotfiles,
+system files are installed rather than symlinked, so `system/etc/greetd/config.toml`
+is the source and the next `./install.sh` puts it back over anything changed in
+place. The packaged original is kept once as `config.toml.bak-<timestamp>`, and
+the same goes for `/etc/issue`.
+
 ## Idle, Dimming and the Lock Screen
 
 **The CM5 cannot suspend.** BCM2712 has no S3, and the suspend-to-idle work in
@@ -395,10 +535,12 @@ the same lock screen, so there is one of them however it was asked for.
 
 ### The password is your Unix password
 
-There is no other way past the lock screen, and this machine has no back door:
-tty1 autologins straight into Sway, so there is no second console to kill
-swaylock from. **An account with no password set cannot unlock** - the way back
-in would be ssh or the power button. `./install.sh` checks for that and
+The same password as the login screen, and past the lock screen there is no
+other way in: tty1 belongs to greetd and the session on it, so there is no
+second console to kill swaylock from. **An account with no password set cannot
+unlock** - the way back in would be ssh or the power button, and on the login
+screen it leaves you relying on Debian's PAM stack shipping `nullok`.
+`./install.sh` checks for that and
 tells you to run `sudo passwd`; if you would rather not have a lock screen at
 all, delete the `timeout 600` line from `.config/swayidle/config`.
 
@@ -575,7 +717,14 @@ system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
   etc/keyd/default.conf           sticky modifiers
-  etc/systemd/system/getty@tty1.service.d/autologin.conf.in
+  etc/greetd/config.toml          the login screen: greeter, flags, theme
+  etc/issue                       its banner, and every getty's
+  etc/vtrgb                       the console's sixteen colours
+  etc/systemd/system/greetd.service.d/phalanx.conf     greetd owns tty1
+  etc/systemd/system/phalanx-vtrgb.service             loads etc/vtrgb
+  etc/systemd/system/getty@tty1.service.d/autologin.conf.in   no-greetd fallback
+  usr/local/bin/phalanx-session   what a successful login runs
+  usr/share/wayland-sessions/phalanx.desktop           and its F3 menu entry
 ```
 
 The scripts in `~/.local/bin` each exist because more than one thing needs to
@@ -618,6 +767,16 @@ agree about something:
   of `~/.local/bin/uidle` is how dark the dim goes.
 * **Sticky keys in the way** -> `system/etc/keyd/default.conf`, then
   `./install.sh`. `sudo systemctl stop keyd` disables them outright.
+* **The login banner** -> `system/etc/issue`, then `./install.sh`. Keep every
+  line the same width (82 now) or the centring zigzags, and keep it ASCII - the
+  console font has nothing else. `--width` in `system/etc/greetd/config.toml`
+  has to stay wider than the art, or tuigreet wraps it.
+* **Login screen colours** -> the `--theme` line in
+  `system/etc/greetd/config.toml`. Colour *names* only; what those names look
+  like is `system/etc/vtrgb`, which is `.config/foot/foot.ini`'s palette in
+  `setvtrgb` form (three lines: red, green, blue, sixteen values each).
+* **Boot straight into Sway again** -> the `[initial_session]` block at the
+  bottom of `system/etc/greetd/config.toml`, then `./install.sh`.
 * **Packages** -> add a line to `packages.list`, re-run `./install.sh`.
 * **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit.
   Edits to a file that is already linked are live as soon as you save; new

@@ -11,6 +11,24 @@ unzip
 xz-utils
 zsh
 
+# --- Login ---
+# greetd is the login manager, tuigreet the greeter it runs on tty1. Both are
+# in trixie, both are Rust and neither is a session: greetd stops the greeter
+# the moment you authenticate, so a logged-in machine is paying for one small
+# daemon waiting on a socket. Config: system/etc/greetd/config.toml, banner:
+# system/etc/issue, session: /usr/local/bin/phalanx-session.
+#
+# The alternative was a graphical greeter, which means a second compositor and
+# a second terminal running before anyone has logged in. On a 5" TUI-first
+# machine that is a lot of machinery to draw a password box.
+greetd
+tuigreet
+# setvtrgb, which repaints the VT's sixteen colours from /etc/vtrgb so `red` on
+# the console is the #ff0055 the rest of the system uses (the greeter and the
+# console prompt can only name colours, not spell them in hex). console-setup
+# already depends on kbd, so this is naming a package we have, not adding one.
+kbd
+
 # --- Wayland / Sway session ---
 sway
 swaybg

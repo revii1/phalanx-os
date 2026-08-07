@@ -79,9 +79,13 @@ menu_clip() {
 # No Suspend entry. The CM5 has no suspend-to-RAM (no S3 on BCM2712), so it
 # would either refuse or need the power button to come back - and an entry that
 # does that is worse than no entry.
+#
+# "Log out" and not "Exit Sway": greetd starts the greeter again the moment the
+# session ends, so what this does now is hand the machine back to the login
+# screen - which is also the way to reach another account without a reboot.
 menu_power() {
     local idle; idle="$(uidle state)"
-    case "$(menu "POWER > " "l. Lock screen\ni. Auto-dim + lock [${idle:-?}]\ns. Shutdown\nr. Reboot\ne. Exit Sway")" in
+    case "$(menu "POWER > " "l. Lock screen\ni. Auto-dim + lock [${idle:-?}]\ns. Shutdown\nr. Reboot\ne. Log out")" in
         l) uidle lock ;;
         i) uidle toggle ;;
         s) systemctl poweroff ;;

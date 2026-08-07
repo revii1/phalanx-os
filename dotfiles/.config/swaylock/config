@@ -6,10 +6,11 @@
 # for, and it costs a full-screen readback on a GPU that has better things to
 # do at 5% battery.
 #
-# THE PASSWORD IS YOUR UNIX PASSWORD. There is no other way past this screen:
-# tty1 autologins into Sway, so there is no second console to kill swaylock
-# from - an account with no password set cannot unlock, and the way back in is
-# ssh or the power button. `install.sh system` checks for this and says so.
+# THE PASSWORD IS YOUR UNIX PASSWORD - the same one the login screen asks for.
+# There is no other way past this screen: tty1 belongs to greetd and the session
+# it started, so there is no second console to kill swaylock from - an account
+# with no password set cannot unlock, and the way back in is ssh or the power
+# button. `install.sh system` checks for this and says so.
 
 # --- Behaviour --------------------------------------------------------------
 # Enter on an empty field is a thumb resting on the keyboard, not an attempt.

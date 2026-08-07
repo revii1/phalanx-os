@@ -1,6 +1,10 @@
-# Boot straight into a shell on tty1 - a handheld with no display manager
-# should not ask for a password before it shows you anything.
-# .zprofile then starts sway on tty1.
+# THE FALLBACK WAY IN, not the normal one. greetd owns tty1 now and asks for a
+# password there; install.sh only writes this drop-in on a machine where greetd
+# is not installed, and deletes it again on one where it is - a getty and a
+# greeter on the same VT read the same keyboard, and the result is a login
+# screen that looks frozen.
+#
+# Boots straight into a shell on tty1, which ~/.zprofile turns into Sway.
 #
 # __USER__ is substituted with the installing user by install.sh.
 [Service]

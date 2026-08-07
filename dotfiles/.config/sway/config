@@ -132,8 +132,10 @@ bindsym $mod+r exec ~/.local/bin/ucommander radio
 bindsym $mod+b exec pkill -SIGUSR1 -x waybar
 ## Reload this config
 bindsym $mod+Shift+c reload
-## Log out of Sway
-bindsym $mod+Shift+e exec swaynag -t warning -m 'Exit Sway?' -B 'Yes' 'swaymsg exit'
+# Ends the session, which under greetd means the login screen comes back -
+# not a black tty1 the way it did when this machine autologged in.
+## Log out (back to the login screen)
+bindsym $mod+Shift+e exec swaynag -t warning -m 'Log out?' -B 'Yes' 'swaymsg exit'
 
 # --- NAVIGATION (Thumbs) ---
 # The D-pad is read as two axes, and that is the whole model:

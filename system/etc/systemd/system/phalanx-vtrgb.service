@@ -1,0 +1,42 @@
+# Phalanx OS - the console palette.
+#
+# The Linux VT has sixteen colours and a hard-coded idea of what they look
+# like: its `red` is #aa0000. Everything else on this machine agrees that red
+# is #ff0055 - waybar, fuzzel, the Sway tab strip, the swaylock ring, foot's
+# palette - and two of the things that run on the bare console have no way to
+# ask for a hex colour at all:
+#
+#   tuigreet   themes by colour NAME (it is a ratatui app on a 16-colour VT)
+#   starship   is told to use names too, so the prompt follows foot's palette
+#              inside Sway and the console's outside it
+#
+# So instead of teaching each of them a hex value it cannot use, the palette
+# itself is redefined once, here, to the sixteen colours in
+# .config/foot/foot.ini. After this the login screen, the boot messages and a
+# zsh prompt on Ctrl+Alt+F2 are all drawn in the same accent as the session.
+#
+# /etc/vtrgb is three lines of sixteen values - red, green then blue - and has
+# no comment syntax, which is why this explanation is in the unit that loads
+# it. Index 0 is #000000 rather than foot's #1a1a1a: on a VT colour 0 is the
+# background, and the whole screen wants to be black.
+#
+# PIO_CMAP, which setvtrgb uses, sets the kernel's default map for every
+# console, so one shot before the greeter covers tty1 through tty6.
+
+[Unit]
+Description=Phalanx OS console palette
+Documentation=man:setvtrgb(1)
+# console-setup is what puts Terminus 10x20 on the console; ordering after it
+# keeps the two from arguing over a console that is still being set up.
+After=console-setup.service systemd-vconsole-setup.service
+Before=greetd.service getty.target
+ConditionPathExists=/etc/vtrgb
+ConditionPathExists=/usr/bin/setvtrgb
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/setvtrgb /etc/vtrgb
+
+[Install]
+WantedBy=multi-user.target

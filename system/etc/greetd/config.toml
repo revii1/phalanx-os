@@ -1,0 +1,80 @@
+# Phalanx OS - greetd
+#
+# Installed to /etc/greetd/config.toml by `./install.sh system`, replacing the
+# packaged one (a conffile: dpkg will ask before overwriting our version on an
+# upgrade, and the answer is "keep the local version").
+#
+# greetd is the login manager; tuigreet is the greeter it runs. Neither of them
+# is a session: once you authenticate, greetd stops the greeter and runs the
+# session in its place, so what is left on a logged-in machine is greetd's own
+# few megabytes waiting for that session to end. That is the whole reason for
+# picking this pair over a display manager on a device with 4 GB and no fan.
+
+[terminal]
+# tty1: the console the boot messages land on, so the handoff is boot text ->
+# greeter -> Sway on one VT with no flicker of a second one. The packaged unit
+# only avoids getty@tty7 (its own default), so vt = 1 needs the drop-in in
+# system/etc/systemd/system/greetd.service.d/phalanx.conf to keep a getty off
+# this VT - two programs on one VT is a login screen you cannot type into.
+vt = 1
+
+[general]
+# Sources /etc/profile and ~/.profile before the session command. Left on
+# deliberately: /etc/profile.d/helix.sh is where HELIX_RUNTIME comes from, and
+# under a display manager nothing else would read it. Note that ~/.zprofile is
+# NOT read - greetd runs the session under /bin/sh, not your login shell, which
+# is why phalanx-session sets the session's environment itself.
+source_profile = true
+
+[default_session]
+# The greeter. Long, so, in order:
+#
+#   --remember                 the username of the last successful login, so a
+#   --remember-user-session    single-user handheld is Enter + password. Both
+#                              write to /var/cache/tuigreet, which install.sh
+#                              creates owned by _greetd - without that they are
+#                              silently forgotten on every reboot.
+#   --user-menu                Enter on an empty username opens the list of
+#                              real accounts (uid >= 1000) instead of asking
+#                              you to type one on a thumb keyboard. Typing one
+#                              still works, which is the way to reach an
+#                              account the filter hides.
+#   --issue                    the banner: /etc/issue, ours, ASCII on purpose.
+#   --asterisks                a password field with no feedback at all is one
+#                              you retype after every keyd sticky-modifier.
+#   --time                     the clock. The CM5 has no RTC of its own (the
+#                              AIO v2 adds one), so this is also the fastest
+#                              way to see whether NTP has been reached yet.
+#   --kb-power 4               F2/F3/F4 for command / session / power, instead
+#                              of F12 for power: on this keyboard the F-keys
+#                              are Fn chords, and three in a row is one thumb.
+#   --power-*                  systemctl, not the default `shutdown -h now`,
+#                              which needs root - the greeter is _greetd, and
+#                              logind lets an active seat session power off.
+#   --width 88                 the banner is 82 columns; the console is 128x36
+#                              (Terminus 10x20 on the rotated 1280x720 panel),
+#                              so this is the widest box that still leaves a
+#                              margin. Change both together or the art wraps.
+#   --theme                    colour NAMES, never hex, for the same reason the
+#                              starship prompt uses names: this is a 16-colour
+#                              VT, and /etc/vtrgb has already made `red` the
+#                              #ff0055 that waybar, fuzzel and the tab strip
+#                              use. Retheme the palette and the greeter follows.
+#   --cmd                      what a successful login runs. Overridden by
+#                              whatever F3 last selected, per user.
+command = "tuigreet --remember --remember-user-session --user-menu --issue --asterisks --time --time-format '%H:%M   %a %d %b' --width 88 --window-padding 2 --container-padding 2 --prompt-padding 1 --kb-power 4 --power-shutdown 'systemctl poweroff' --power-reboot 'systemctl reboot' --theme 'border=red;title=white;greet=red;text=white;prompt=white;input=white;time=darkgray;action=darkgray;button=red' --cmd /usr/local/bin/phalanx-session"
+
+# The greeter account Debian's greetd package creates. It is not your user and
+# has no shell: everything it may do, it does before anyone has authenticated.
+user = "_greetd"
+
+# --- Autologin ---------------------------------------------------------------
+# Phalanx booted straight into Sway before this file existed, and this is how
+# that comes back: an initial_session runs once per boot, before the greeter,
+# so you get the login screen only after logging out - which is what you want
+# if the machine never leaves the house and the lock screen is the real guard.
+# Uncomment both lines and put your username in.
+#
+# [initial_session]
+# command = "/usr/local/bin/phalanx-session"
+# user = "your-username"

@@ -46,7 +46,8 @@ Stages:
   packages   apt packages from packages.list
   tools      yazi, helix, wlctl, JetBrainsMono Nerd Font (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
-  system     autologin, boot config, keyd, services, shell, groups
+  system     login screen (greetd + tuigreet), boot config, keyd, services,
+             console palette, shell, groups
   aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, meshtui, gpsd, the
              SPI/UART/RTC overlays
 
@@ -288,10 +289,142 @@ sudo_write() {
     return 0
 }
 
-stage_system() {
-    log "System configuration"
+# Same idea as sudo_write, for a file the distribution also ships (/etc/issue
+# is base-files', /etc/greetd/config.toml is greetd's). Both are dpkg
+# conffiles: replacing one is allowed - dpkg notices on the next upgrade of
+# that package and asks, and the answer is "keep the local version" - but the
+# original is worth having on disk, under the same .bak-<timestamp> name the
+# dotfiles stage uses.
+#
+# Backed up only when no .bak-* of that file exists yet, so what is kept is the
+# pristine original and not whatever this repo said last week. There is no
+# marker to look for inside these files: /etc/issue is printed to the screen
+# verbatim and has no comment syntax to hide one in.
+install_conffile() {
+    local src="$1" dst="$2" content
+    content="$(cat "$src")"
 
-    # --- tty1 autologin ------------------------------------------------------
+    [ -f "$dst" ] && [ "$(cat "$dst")" = "$content" ] && return 1
+    if [ -f "$dst" ] && ! compgen -G "$dst.bak-*" >/dev/null; then
+        sudo cp -a "$dst" "$dst.$BACKUP_SUFFIX"
+        warn "the packaged $dst is kept as ${dst##*/}.$BACKUP_SUFFIX"
+    fi
+    sudo mkdir -p "$(dirname "$dst")"
+    printf '%s\n' "$content" | sudo tee "$dst" >/dev/null
+    return 0
+}
+
+# --- The login screen -------------------------------------------------------
+# greetd on tty1, running tuigreet, running /usr/local/bin/phalanx-session.
+# Nothing here is started: greetd takes over the VT this installer is most
+# likely running on, so it lands at the next boot, deliberately.
+setup_login() {
+    local changed=0
+
+    # Not part of `changed`: greetd reads this at startup, there is nothing to
+    # reload, and it is not running anyway - see the note above the function.
+    if install_conffile "$REPO_DIR/system/etc/greetd/config.toml" /etc/greetd/config.toml; then
+        info "greetd config -> tuigreet on tty1"
+    fi
+    # vt = 1 in that config, so the packaged unit's getty@tty7 avoidance is
+    # aimed at the wrong VT - see the drop-in for what two programs on one
+    # console feels like.
+    if sudo_write /etc/systemd/system/greetd.service.d/phalanx.conf \
+         "$(cat "$REPO_DIR/system/etc/systemd/system/greetd.service.d/phalanx.conf")"; then
+        changed=1; info "greetd.service: keeps getty@tty1 off the VT"
+    fi
+
+    # The banner. Also what agetty prints on tty2-tty6, which is the point:
+    # there is one file that says what this machine is.
+    if install_conffile "$REPO_DIR/system/etc/issue" /etc/issue; then
+        info "/etc/issue -> the Phalanx banner"
+    fi
+
+    # The session itself, and the entry tuigreet's F3 menu offers for it. Not a
+    # symlink into the clone like the dotfiles: /usr/share and /usr/local are
+    # read by root-owned daemons before anyone has logged in, and a login
+    # screen that depends on a user's home directory being present is a login
+    # screen that breaks the day that user's disk is slow to mount.
+    sudo install -m 0755 "$REPO_DIR/system/usr/local/bin/phalanx-session" /usr/local/bin/phalanx-session
+    sudo install -m 0644 -D "$REPO_DIR/system/usr/share/wayland-sessions/phalanx.desktop" \
+        /usr/share/wayland-sessions/phalanx.desktop
+    info "session: /usr/local/bin/phalanx-session (+ its F3 menu entry)"
+
+    # Where --remember and --remember-user-session keep the last username and
+    # its session. tuigreet writes them as the greeter account, and silently
+    # forgets everything if the directory is not there or not its own - which
+    # looks exactly like the flags not working.
+    if getent passwd _greetd >/dev/null; then
+        sudo install -d -o _greetd -g _greetd -m 0755 /var/cache/tuigreet
+        info "tuigreet remembers the last user (/var/cache/tuigreet)"
+    else
+        warn "no _greetd account - greetd's package creates it; tuigreet cannot"
+        warn "  remember the last user until it exists"
+    fi
+
+    # The console palette: `red` on a VT is #aa0000 until this runs, and the
+    # greeter can only name colours. Cosmetic, so a missing setvtrgb is a
+    # warning and not a failure - the greeter comes up in the stock palette.
+    local palette=0
+    if command -v setvtrgb >/dev/null; then
+        if sudo_write /etc/vtrgb "$(cat "$REPO_DIR/system/etc/vtrgb")"; then palette=1; fi
+        if sudo_write /etc/systemd/system/phalanx-vtrgb.service \
+             "$(cat "$REPO_DIR/system/etc/systemd/system/phalanx-vtrgb.service")"; then
+            changed=1; palette=1
+        fi
+    else
+        warn "setvtrgb not installed (package: kbd) - stock console palette"
+    fi
+
+    # The other half of "exactly one way in". Removing the drop-in matters more
+    # than disabling the unit: a drop-in left behind would autologin whoever
+    # re-enables getty@tty1 later, on the VT the greeter is on.
+    if [ -f /etc/systemd/system/getty@tty1.service.d/autologin.conf ]; then
+        sudo rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
+        sudo rmdir /etc/systemd/system/getty@tty1.service.d 2>/dev/null || true
+        changed=1
+        info "tty1 autologin removed - the login screen replaces it"
+    fi
+    if systemctl is-enabled getty@tty1.service >/dev/null 2>&1; then
+        sudo systemctl disable getty@tty1.service >/dev/null 2>&1 || true
+        info "getty@tty1 disabled - greetd owns that VT"
+    fi
+
+    # One reload for every unit file this function touched, before anything is
+    # enabled or started - systemd would otherwise be enabling the version it
+    # read last boot. An `if`, not `[ ... ] && ...`: see the end of
+    # stage_system for what an and-list whose left side is false does here.
+    if [ "$changed" = 1 ]; then
+        sudo systemctl daemon-reload
+    fi
+
+    if [ "$palette" = 1 ]; then
+        sudo systemctl enable phalanx-vtrgb.service >/dev/null 2>&1 || true
+        # Safe to apply right now, unlike greetd: it repaints the palette, it
+        # does not take the terminal.
+        sudo systemctl restart phalanx-vtrgb.service >/dev/null 2>&1 ||
+            warn "setvtrgb failed - the console keeps the stock palette"
+        info "console palette -> the sixteen colours in foot.ini"
+    elif command -v setvtrgb >/dev/null; then
+        sudo systemctl enable phalanx-vtrgb.service >/dev/null 2>&1 || true
+        info "console palette already set"
+    fi
+
+    # greetd's [Install] section is only `Alias=display-manager.service`, which
+    # is what graphical.target pulls in - so enabling it is not enough on an
+    # image that boots to multi-user.target, and this is the line without which
+    # the whole stage is a set of files nothing reads.
+    sudo systemctl enable greetd.service >/dev/null 2>&1 || warn "could not enable greetd"
+    if [ "$(systemctl get-default 2>/dev/null)" != graphical.target ]; then
+        sudo systemctl set-default graphical.target >/dev/null 2>&1 ||
+            warn "could not set graphical.target as the default"
+        info "default target -> graphical.target (pulls in greetd)"
+    fi
+    info "login screen: greetd + tuigreet on tty1 (active after a reboot)"
+}
+
+# --- No greetd: the way in Phalanx used before there was a login screen ------
+setup_autologin() {
     # The base image does NOT enable getty@tty1: it has no getty.target.wants at
     # all, getty-static.service is skipped because dbus is installed, and logind
     # only spawns a getty once you switch VTs by hand. Without this the boot runs
@@ -305,6 +438,27 @@ stage_system() {
         info "tty1 autologin as $USER"
     else
         info "tty1 autologin already set"
+    fi
+}
+
+stage_system() {
+    log "System configuration"
+
+    # --- login ---------------------------------------------------------------
+    # Two ways in, and exactly one of them is set up per machine: greetd with
+    # tuigreet on tty1 when greetd is installed (the default since the login
+    # screen landed), and the old getty autologin when it is not.
+    #
+    # The fallback is not dead code. `./install.sh system` on its own runs
+    # before any `packages` stage on a fresh clone, `apt` can fail, and the two
+    # halves must never both be enabled: a getty and greetd on the same VT read
+    # the same keyboard, and the login screen looks frozen.
+    if command -v greetd >/dev/null; then
+        setup_login
+    else
+        warn "greetd not installed - falling back to tty1 autologin"
+        warn "  run ./install.sh (the packages stage installs it) for the login screen"
+        setup_autologin
     fi
 
     # --- boot config ---------------------------------------------------------
@@ -372,17 +526,20 @@ stage_system() {
         info "login shell already zsh"
     fi
 
-    # The screen lock authenticates against this account's password through
-    # PAM, and tty1 autologins straight into Sway - so there is no second
-    # console to kill swaylock from. An account with no password set therefore
-    # cannot unlock: the way back in is ssh or holding the power button, and
-    # you find that out ten minutes after the first boot, from the lock screen.
+    # The login screen and the screen lock both authenticate against this
+    # account's password through PAM, and they are now the two doors into the
+    # machine. An account with no password set is a lock screen that cannot be
+    # dismissed - the way back in is ssh or holding the power button - and a
+    # login screen whose only defence is that Debian's PAM stack happens to
+    # ship `nullok`. You find out about the first ten minutes after the first
+    # boot, from the lock screen.
     #
     # `passwd -S` prints P / NP / L in field 2 (usable password, none, locked).
     # Only NP is a lockout - L is a deliberately disabled password, which
     # people do have alongside an ssh key, and it fails closed rather than open.
     case "$(sudo passwd -S "$USER" 2>/dev/null | awk '{print $2}')" in
-        NP) warn "$USER has no password - the screen lock could not be unlocked."
+        NP) warn "$USER has no password - the login screen has nothing to check,"
+            warn "  and the screen lock could not be unlocked at all."
             warn "  Set one now:  sudo passwd $USER"
             warn "  Or drop the lock stage from ~/.config/swayidle/config." ;;
     esac
@@ -572,7 +729,10 @@ done
 log "Done."
 cat <<EOF
 
-    Reboot to land in the Sway session:  sudo reboot
+    Reboot to land on the login screen:  sudo reboot
+
+    greetd takes tty1, so it starts at the next boot and not now. Log in with
+    your Unix password; the session behind it is the same Sway.
 
     Dotfiles are symlinked out of $REPO_DIR - edit them in place,
     then commit. Edits to a file that is already linked are live the moment
