@@ -719,7 +719,19 @@ stage_aio() {
     # IT++ headers as well - a few MB of headers this machine will never
     # compile against. That is upstream's packaging; the alternative is
     # building SDR++ on the device, which is not a trade worth making.
-    if [ "$FORCE" = 1 ] || ! dpkg-query -W -f='${Status}' sdrpp 2>/dev/null | grep -q '^install ok installed'; then
+    # HackerGadgets ship the same program under their own package name,
+    # `sdrpp-brown`, from the apt repo the base image already has configured -
+    # it is what `aiov2_ctl --add-apps` installs. Two packages, one program,
+    # and both put a binary at the same path: installing ours on top of theirs
+    # is a dpkg file conflict, not a second copy.
+    #
+    # Theirs wins where it is already present. It is described as preconfigured
+    # for this board, and picking a fight with the package manager over which
+    # SDR++ is the real one is not a fight worth having. `urf sdrpp` looks for
+    # the binary, not the package, so the menu entry works either way.
+    if dpkg-query -W -f='${Status}' sdrpp-brown 2>/dev/null | grep -q '^install ok installed'; then
+        info "SDR++ already present as sdrpp-brown (HackerGadgets) - left alone"
+    elif [ "$FORCE" = 1 ] || ! dpkg-query -W -f='${Status}' sdrpp 2>/dev/null | grep -q '^install ok installed'; then
         info "SDR++ Brown"
         local tmp; tmp="$(mktemp -d)"
         if curl -fL --retry 3 --progress-bar -o "$tmp/sdrpp.deb" \

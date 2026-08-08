@@ -850,8 +850,16 @@ back off when the window closes. Only if *this* run switched it on: the rail is
 shared, and someone may be listening from another window.
 
 It is installed by this repo rather than by `sudo aiov2_ctl --add-apps`, which
-is what HackerGadgets suggest. That command pulls their whole GUI bundle, and
-it is not something this repo can pin, verify or repair when it goes wrong.
+is what HackerGadgets suggest. That command pulls their whole GUI bundle
+(`meshtastic-mui`, `sdrpp-brown`, `tar1090`, `pygpsclient`) in a single `apt`
+call, aborts the lot if any one of them fails, and is not something this repo
+can pin, verify or repair when it goes wrong.
+
+**If you already ran it, theirs wins.** `sdrpp-brown` is the same program under
+a different package name, and two packages putting a binary at the same path is
+a dpkg file conflict rather than a second copy - so the installer checks for it
+and leaves it alone. The `Radio` menu looks for the binary, not the package, so
+the entry works either way.
 
 **There is no version pin, and that is upstream's shape rather than an
 oversight.** The release tag is `stable` and its assets are replaced in place,
