@@ -139,10 +139,12 @@ menu_radio() {
     # legitimately be absent on a machine that has the board.
     local items="s. SDR listen"
     have sdrpp && items="$items\nw. SDR++ waterfall"
+    have readsb && items="$items\na. ADS-B aircraft"
     items="$items\nl. LoRa mesh\ng. GPS monitor\nr. Rails (power)\nc. Mesh node\ni. Status"
     case "$(menu "RADIO > " "$items")" in
         s) urf sdr ;;
         w) urf sdrpp ;;
+        a) urf adsb ;;
         l) urf mesh ;;
         g) urf gps ;;
         r) menu_rails ;;

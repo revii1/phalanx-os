@@ -323,6 +323,37 @@ Check that the USB rail is on too (Radio > Rails > USB)."
     return 0
 }
 
+# ADS-B: what is flying overhead, as a table in a terminal.
+#
+# readsb rather than tar1090, and that is the whole answer to the mess that
+# `aiov2_ctl --add-apps` gets into. tar1090 is a *web UI* over a decoder's
+# aircraft.json - no decoder, no file, and it says "could not find
+# aircraft.json in any usual places" and fails its own postinst. readsb is the
+# decoder, and its --interactive mode draws the aircraft table itself, in
+# ncurses. No webserver, no browser, no JSON, nothing to serve on a machine
+# whose entire premise is that a terminal is enough.
+#
+# Its packaged systemd service is disabled by ./install.sh aio, deliberately: a
+# decoder that starts at boot would find no dongle - GPIO 7 is off - and
+# restart-loop until someone noticed. This is the thing that runs it.
+cmd_adsb() {
+    need_ctl || return 1
+    have readsb || { say "readsb is not installed - run ./install.sh aio."; return 1; }
+
+    local ours=0
+    is_on SDR || { aiov2_ctl SDR on; ours=1; }
+    if ! wait_for sdr_present 60; then
+        [ "$ours" = 1 ] && aiov2_ctl SDR off
+        say "No RTL-SDR appeared on the internal hub after 6 s.
+Check that the USB rail is on too (Radio > Rails > USB)."
+        return 1
+    fi
+
+    foot -e readsb --device-type rtlsdr --interactive
+    [ "$ours" = 1 ] && aiov2_ctl SDR off
+    return 0
+}
+
 cmd_mesh() {
     have meshtui || { say "meshtui is missing - run ./install.sh aio."; return 1; }
 
@@ -414,6 +445,7 @@ Usage: urf <command> [feature]
 
   sdr            pick a band, power the SDR, listen; rail off on exit
   sdrpp          power the SDR, open SDR++ Brown; rail off when it closes
+  adsb           power the SDR, aircraft table in the terminal (readsb)
   mesh           open meshtui on the saved node (asks once, then remembers)
   mesh-target    forget that node and pick again
   gps            power GPS, open gpsmon
@@ -429,7 +461,7 @@ case "${1:-}" in
         [ $# -ge 1 ] || { usage >&2; exit 2; }
         "cmd_$cmd" "$@"
         ;;
-    status | doctor | sdr | sdrpp | mesh | gps) "cmd_$1" ;;
+    status | doctor | sdr | sdrpp | adsb | mesh | gps) "cmd_$1" ;;
     mesh-target) cmd_mesh_target ;;
     -h | --help | "") usage ;;
     *) usage >&2; exit 2 ;;

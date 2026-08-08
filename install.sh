@@ -651,7 +651,23 @@ stage_aio() {
     # kernel's DVB driver off the dongle; alsa-utils/pipewire-alsa are what
     # let `rtl_fm | aplay` reach the speaker through PipeWire.
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        python3 rtl-sdr alsa-utils pipewire-alsa gpsd gpsd-clients
+        python3 rtl-sdr alsa-utils pipewire-alsa gpsd gpsd-clients readsb
+
+    # readsb ships an enabled-by-default service, and on this machine that is a
+    # daemon which starts at boot, finds no dongle because GPIO 7 is off, and
+    # then restart-loops for as long as the device is up. `urf adsb` runs it on
+    # demand instead, after powering the rail - the same shape as every other
+    # radio here.
+    #
+    # This is also the answer to tar1090 and `aiov2_ctl --add-apps`: tar1090 is
+    # a web UI over a decoder's aircraft.json, so with no decoder running it
+    # says "could not find aircraft.json in any usual places" and its postinst
+    # takes the whole --add-apps apt call down with it. readsb --interactive
+    # needs no webserver, no browser and no JSON at all.
+    if dpkg-query -W -f='${Status}' readsb 2>/dev/null | grep -q '^install ok installed'; then
+        sudo systemctl disable --now readsb.service >/dev/null 2>&1 || true
+        info "readsb installed, service disabled - 'urf adsb' powers the rail and runs it"
+    fi
 
     # aiov2_ctl drives the rails with pinctrl, which is not a Debian package -
     # it comes from raspi-utils in the Raspberry Pi archive, which a pi-gen

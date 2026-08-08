@@ -817,6 +817,7 @@ uConsole without the board, none of those exist and it stays out.
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
 | `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
 | `meshtui` | LoRa chat, talking to `meshtasticd` over `127.0.0.1:4403`. |
+| `readsb` | The ADS-B decoder, from Debian. Its packaged service is **disabled on purpose** - see below. |
 | `gpsd` | pointed at `/dev/ttyAMA0` (CM5) or `/dev/ttyS0` (CM4), whichever this machine has. |
 | `phalanx-aio.txt` | SPI1, the UART and the PCF85063A RTC, included from `config.txt`. Per-module, from HackerGadgets' own setup guide. |
 
@@ -826,6 +827,7 @@ uConsole without the board, none of those exist and it stays out.
 | :--- | :--- |
 | `s` | **SDR listen** - pick a band, and the rail powers down again when you close the window |
 | `w` | **SDR++ waterfall** - the same rail dance, then SDR++ Brown. Offered only when it is installed |
+| `a` | **ADS-B aircraft** - `readsb --interactive`, a live table of what is overhead. Rail off when you close it |
 | `l` | **LoRa mesh** - `meshtui` on the saved node, left running afterwards: a node that only lives while you watch it is not a node |
 | `g` | **GPS monitor** - `gpsmon`, also left running, because a cold fix costs minutes |
 | `r` | **Rails** - every rail with its current state, one tap to flip it |
@@ -875,6 +877,38 @@ Its declared dependencies are five `-dev` packages and the payload carries the
 IT++ headers as well - some megabytes of headers this machine will never
 compile against. That is upstream's packaging; the alternative is building
 SDR++ on a CM5, which is not a trade worth making.
+
+### ADS-B, and why not tar1090
+
+`aiov2_ctl --add-apps` installs `tar1090`, and on a fresh machine that is what
+breaks the whole command: `apt` runs all four of their packages in one call, so
+when tar1090's postinst fails it takes `meshtastic-mui` and `pygpsclient` down
+with it.
+
+It fails for a reason no amount of reinstalling fixes. **tar1090 is a web UI,
+not a decoder.** It draws aircraft from an `aircraft.json` that something else
+has to produce, and with nothing producing one it says exactly that:
+
+```
+could not find aircraft.json in any usual places!
+```
+
+The usual answer is to run a decoder as a service - and on this machine that
+answer is wrong twice over. A decoder starting at boot finds no dongle, because
+GPIO 7 is off and the RTL-SDR is not powered until something asks for it, so it
+would restart-loop for the whole uptime of the device. And serving a map to a
+browser means putting a browser on a machine whose entire premise is that a
+terminal is enough.
+
+So Phalanx uses **`readsb --interactive`**: the same decoder, drawing its own
+aircraft table in ncurses. No webserver, no JSON, no browser, one package from
+Debian. `./install.sh aio` installs it and **disables its service**, and
+`urf adsb` is what runs it - power the rail, wait for the dongle, run the
+decoder, power the rail back down when you close the window.
+
+If you want the map after all, readsb can feed it: `--write-json <dir>` is the
+flag tar1090 is waiting for. That needs a browser, and this repo does not
+install one.
 
 ### The mesh node is chosen once
 
