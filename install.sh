@@ -697,6 +697,43 @@ stage_aio() {
         info "meshtui $MESHTUI_VERSION already installed"
     fi
 
+    # --- SDR++ Brown ---------------------------------------------------------
+    # The one GUI on a TUI-first machine, and it earns the exception: a
+    # waterfall is the thing a terminal genuinely cannot draw. sannysanoff's
+    # Brown fork rather than upstream SDR++ because it publishes a build for
+    # this exact platform - sdrpp_debian_trixie_aarch64.deb, no compiling on a
+    # CM5 and no bullseye binary hoping trixie's libraries still fit.
+    #
+    # Installed here rather than by `aiov2_ctl --add-apps`, which is what
+    # HackerGadgets suggest: that pulls their whole GUI bundle and is not
+    # something this repo can pin, check or repair when it fails.
+    #
+    # No version pin, which is upstream's shape rather than an oversight: the
+    # tag is `stable` and its assets are replaced in place, so there is no
+    # version string to compare against without downloading first. The skip is
+    # therefore "installed at all", and `./install.sh --force aio` is how you
+    # update it.
+    #
+    # Its declared Depends are five -dev packages (libfftw3-dev, libglfw3-dev,
+    # libvolk-dev, librtaudio-dev, libzstd-dev) and the payload carries the
+    # IT++ headers as well - a few MB of headers this machine will never
+    # compile against. That is upstream's packaging; the alternative is
+    # building SDR++ on the device, which is not a trade worth making.
+    if [ "$FORCE" = 1 ] || ! dpkg-query -W -f='${Status}' sdrpp 2>/dev/null | grep -q '^install ok installed'; then
+        info "SDR++ Brown"
+        local tmp; tmp="$(mktemp -d)"
+        if curl -fL --retry 3 --progress-bar -o "$tmp/sdrpp.deb" \
+            "https://github.com/sannysanoff/SDRPlusPlus/releases/download/stable/sdrpp_debian_trixie_aarch64.deb"; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/sdrpp.deb" ||
+                warn "SDR++ Brown did not install - see the apt output above"
+        else
+            warn "SDR++ Brown could not be downloaded"
+        fi
+        rm -rf "$tmp"
+    else
+        info "SDR++ Brown already installed ($(dpkg-query -W -f='${Version}' sdrpp 2>/dev/null)) - --force updates it"
+    fi
+
     # --- gpsd ----------------------------------------------------------------
     # The GPS is a plain NMEA serial device, and which serial device it is
     # depends on the compute module (HackerGadgets' guide: ttyS0 on CM4,
@@ -754,9 +791,13 @@ EOF
     LoRa additionally needs meshtasticd, which owns the SX1262 and knows its
     pin map. It is not packaged for this image; HackerGadgets install it with
 
-        sudo aiov2_ctl --add-apps        (also pulls their GUI apps)
+        sudo aiov2_ctl --add-apps
 
-    and it needs a region set once before it will transmit:
+    That command is only needed for meshtasticd now - SDR++ Brown is installed
+    by this stage, pinned to the build for this Debian release. If --add-apps
+    fails on your machine, it has not taken the waterfall down with it.
+
+    meshtasticd needs a region set once before it will transmit:
 
         meshtastic --set lora.region EU_868
 

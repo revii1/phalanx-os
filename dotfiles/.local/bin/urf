@@ -293,6 +293,36 @@ Check that the USB rail is on too (Radio > Rails > USB)."
     return 0
 }
 
+# SDR++ Brown - the one graphical program on this machine, and the exception
+# earns itself: a waterfall is the thing a terminal cannot draw. `sdr` above is
+# still the right key for "listen to a known frequency"; this is for looking at
+# a band you have no preset for.
+#
+# Same rail discipline as cmd_sdr, and for the same reason: only switch off
+# what this run switched on, because the rail is shared and someone may be
+# listening from another window. The rail goes down when the window closes - a
+# receiver you forgot about is about a watt, on a device that runs off two
+# 18650s.
+cmd_sdrpp() {
+    need_ctl || return 1
+    have sdrpp || { say "SDR++ is not installed - run ./install.sh aio."; return 1; }
+
+    local ours=0
+    is_on SDR || { aiov2_ctl SDR on; ours=1; }
+    if ! wait_for sdr_present 60; then
+        [ "$ours" = 1 ] && aiov2_ctl SDR off
+        say "No RTL-SDR appeared on the internal hub after 6 s.
+Check that the USB rail is on too (Radio > Rails > USB)."
+        return 1
+    fi
+
+    # Not in a foot window: this one has its own. Blocking is the point - the
+    # line after it is what powers the rail back down.
+    sdrpp >/dev/null 2>&1
+    [ "$ours" = 1 ] && aiov2_ctl SDR off
+    return 0
+}
+
 cmd_mesh() {
     have meshtui || { say "meshtui is missing - run ./install.sh aio."; return 1; }
 
@@ -383,6 +413,7 @@ Usage: urf <command> [feature]
   doctor         why the bar is not showing the radio modules
 
   sdr            pick a band, power the SDR, listen; rail off on exit
+  sdrpp          power the SDR, open SDR++ Brown; rail off when it closes
   mesh           open meshtui on the saved node (asks once, then remembers)
   mesh-target    forget that node and pick again
   gps            power GPS, open gpsmon
@@ -398,7 +429,7 @@ case "${1:-}" in
         [ $# -ge 1 ] || { usage >&2; exit 2; }
         "cmd_$cmd" "$@"
         ;;
-    status | doctor | sdr | mesh | gps) "cmd_$1" ;;
+    status | doctor | sdr | sdrpp | mesh | gps) "cmd_$1" ;;
     mesh-target) cmd_mesh_target ;;
     -h | --help | "") usage ;;
     *) usage >&2; exit 2 ;;

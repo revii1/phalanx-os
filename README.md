@@ -815,6 +815,7 @@ uConsole without the board, none of those exist and it stays out.
 | :--- | :--- |
 | `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
+| `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
 | `meshtui` | LoRa chat, talking to `meshtasticd` over `127.0.0.1:4403`. |
 | `gpsd` | pointed at `/dev/ttyAMA0` (CM5) or `/dev/ttyS0` (CM4), whichever this machine has. |
 | `phalanx-aio.txt` | SPI1, the UART and the PCF85063A RTC, included from `config.txt`. Per-module, from HackerGadgets' own setup guide. |
@@ -824,6 +825,7 @@ uConsole without the board, none of those exist and it stays out.
 | | |
 | :--- | :--- |
 | `s` | **SDR listen** - pick a band, and the rail powers down again when you close the window |
+| `w` | **SDR++ waterfall** - the same rail dance, then SDR++ Brown. Offered only when it is installed |
 | `l` | **LoRa mesh** - `meshtui` on the saved node, left running afterwards: a node that only lives while you watch it is not a node |
 | `g` | **GPS monitor** - `gpsmon`, also left running, because a cold fix costs minutes |
 | `r` | **Rails** - every rail with its current state, one tap to flip it |
@@ -837,6 +839,34 @@ board they never appear at all: `urf` prints nothing when `aiov2_ctl` is
 missing, waybar hides a custom module with empty output, and the `Radio` entry
 is added to uCommander only when the tool is there. The dotfiles are the same
 either way.
+
+### The one GUI
+
+SDR++ Brown is the only graphical program Phalanx installs, and the exception
+earns itself: a waterfall is the thing a terminal genuinely cannot draw. It
+gets the same rail discipline as everything else here - `urf sdrpp` powers
+GPIO 7, waits for the dongle to enumerate, runs SDR++, and switches the rail
+back off when the window closes. Only if *this* run switched it on: the rail is
+shared, and someone may be listening from another window.
+
+It is installed by this repo rather than by `sudo aiov2_ctl --add-apps`, which
+is what HackerGadgets suggest. That command pulls their whole GUI bundle, and
+it is not something this repo can pin, verify or repair when it goes wrong.
+
+**There is no version pin, and that is upstream's shape rather than an
+oversight.** The release tag is `stable` and its assets are replaced in place,
+so there is no version string to compare against without downloading first. The
+installer therefore skips it when it is installed at all, and the update is
+explicit:
+
+```bash
+./install.sh --force aio
+```
+
+Its declared dependencies are five `-dev` packages and the payload carries the
+IT++ headers as well - some megabytes of headers this machine will never
+compile against. That is upstream's packaging; the alternative is building
+SDR++ on a CM5, which is not a trade worth making.
 
 ### The mesh node is chosen once
 
