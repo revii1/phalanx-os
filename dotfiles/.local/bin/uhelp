@@ -111,6 +111,13 @@ render() {
         keys = line; sub(/[ \t].*$/, "", keys)
         cmd  = line; sub(/^[^ \t]+[ \t]+/, "", cmd)
 
+        # Two bindings firing the same command are one thing on screen: the
+        # bare keysym copy of a chord binding exists for firmwares that send it
+        # unmodified, not as a second action. Show the first, which carries the
+        # label.
+        if (cmd in seen) next
+        seen[cmd] = 1
+
         if (pending_section != "") {
             printf "\n  %s%s%s\n", A, pending_section, R
             pending_section = ""

@@ -22,7 +22,7 @@
 # as empty with exit 0, which is how a submenu tells it was asked to go up.
 menu() {
     local r
-    r="$(fuzzel -d -p "$1" <<<"$2")" || return $?
+    r="$(printf '%b\n' "$2" | fuzzel -d -p "$1")" || return $?
     echo "$r" | cut -d'.' -f1
 }
 
