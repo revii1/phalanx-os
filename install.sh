@@ -45,6 +45,7 @@ separate command for "just the dotfiles" or "just the radio board":
 
 Stages:
   packages   apt packages from packages.list
+  browser    LibreWolf, via its own apt repository (extrepo) - not in Debian
   tools      yazi, helix, wlctl, fzf-tab, JetBrainsMono Nerd Font (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
   system     login screen (greetd + tuigreet), boot config, keyd, services,
@@ -635,6 +636,52 @@ stage_system() {
 }
 
 # --------------------------------------------------------------------------
+# LibreWolf (via extrepo, not packaged in Debian trixie)
+# --------------------------------------------------------------------------
+# The one browser on a TUI-first machine, and it earns the exception the same
+# way SDR++ does - except the other way. SDR++ is a GUI a terminal cannot
+# draw; LibreWolf is a concession to the real world, for the pages nothing
+# ncurses can show (tar1090's map, a login screen, a form). Everything else
+# here is chosen to keep a 5" terminal enough, and it stands: yazi, w3m-less
+# `urf`, readsb --interactive. The browser is the escape hatch, not the default
+# way to use the machine.
+#
+# LibreWolf is not in Debian trixie. Its own people ship an apt repository,
+# and they maintain it through `extrepo` - a small Debian helper that writes
+# the right sources and keyring for the current release and architecture and
+# keeps them updated, which is the same reason yazi/helix are not upstream
+# .deb downloads here: nothing pinned by hand, security updates arrive as apt
+# ones. extrepo is the officially supported path, not a hand-written
+# /etc/apt/sources.list.d row.
+stage_browser() {
+    log "LibreWolf"
+
+    if ! command -v extrepo >/dev/null 2>&1; then
+        info "installing extrepo (maintains the LibreWolf apt repo)"
+        sudo apt-get update -qq
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends extrepo
+    fi
+
+    # extrepo writes /etc/apt/sources.list.d/extrepo_librewolf.sources; that
+    # file's presence is the whole cost of "enabled", so ask it only once.
+    if [ ! -f /etc/apt/sources.list.d/extrepo_librewolf.sources ]; then
+        info "enabling the LibreWolf repository"
+        sudo extrepo enable librewolf
+    fi
+
+    if ! dpkg-query -W -f='${Status}' librewolf 2>/dev/null | grep -q '^install ok installed'; then
+        sudo apt-get update -qq
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends librewolf \
+            || warn "librewolf did not install - see the apt output above"
+    else
+        info "librewolf already installed"
+    fi
+
+    # Its GTK .desktop shows up in fuzzel (Ctrl+Space) on its own; nothing to
+    # wire up here.
+}
+
+# --------------------------------------------------------------------------
 # HackerGadgets AIO v2 (opt-in)
 # --------------------------------------------------------------------------
 # Never part of a default run. The board is an add-on kit, and this stage
@@ -836,7 +883,7 @@ EOF
 STAGES=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        packages|tools|dotfiles|system|aio) STAGES+=("$1") ;;
+        packages|browser|tools|dotfiles|system|aio) STAGES+=("$1") ;;
         --force) FORCE=1 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown argument: $1" ;;
@@ -848,7 +895,7 @@ done
 # for the reason spelled out at the end of stage_system: under `set -e` an
 # and-list whose left side is a plain false is a live grenade in this file.
 if [ ${#STAGES[@]} -eq 0 ]; then
-    STAGES=(packages tools dotfiles system)
+    STAGES=(packages browser tools dotfiles system)
     if aio_present; then
         STAGES+=(aio)
     fi

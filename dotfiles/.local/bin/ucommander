@@ -15,9 +15,22 @@
 # A submenu can be opened directly - `ucommander radio` is what $mod+r runs.
 # The menus stay reachable as one Ctrl+Space chain either way.
 
-menu() { echo -e "$2" | fuzzel -d -p "$1" | cut -d'.' -f1; }
+# menu() prints the selected entry's key (the text before the first dot) and
+# returns fuzzel's exit status. Escape is fuzzel exiting 1 - callers do
+# `sel="$(menu ...)" || return` so a dismissed menu closes instead of picking a
+# branch. ".. Back" is a normal selection: it eats its own dots and comes back
+# as empty with exit 0, which is how a submenu tells it was asked to go up.
+menu() {
+    local r
+    r="$(fuzzel -d -p "$1" <<<"$2")" || return $?
+    echo "$r" | cut -d'.' -f1
+}
 
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# Every menu entry that opens a terminal app goes through this One True Way, so
+# foot is named once instead of once per entry.
+term() { foot -e "$@"; }
 
 # Our own siblings are called by path, never by name. Everything that starts
 # this script - sway, waybar, the bar's menu button - reaches it by its full
@@ -33,24 +46,32 @@ uidle() { "$BIN/uidle" "$@"; }
 
 # --- Files ------------------------------------------------------------------
 menu_files() {
-    case "$(menu "FILES > " "h. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)")" in
-        h) foot -e yazi ~ ;;
-        d) foot -e yazi ~/Downloads ;;
-        c) foot -e yazi ~/.config ;;
-        r) foot -e yazi / ;;
+    local sel
+    sel="$(menu "FILES > " ".. Back\nh. Home (~/)\nd. Downloads\nc. Config\nr. Root (/)")" || return
+    case "$sel" in
+        "") main_menu ;;
+        h) term yazi ~ ;;
+        d) term yazi ~/Downloads ;;
+        c) term yazi ~/.config ;;
+        r) term yazi / ;;
     esac
 }
 
 # --- System -----------------------------------------------------------------
 # wlctl is the network TUI we install; nmtui stays on the menu because it ships
 # with NetworkManager itself and is the thing that still works when a hand-
-# installed binary doesn't.
+# installed binary doesn't. Networking is split from looking at the machine
+# itself (monitor, audio) so one line is about reaching out, the others about
+# this box.
 menu_system() {
-    case "$(menu "SYSTEM > " "n. Network (wlctl)\nw. Wi-Fi (nmtui)\na. Audio Mixer\nt. Top (btop)")" in
-        n) if have wlctl; then foot -e wlctl; else foot -e nmtui; fi ;;
-        w) foot -e nmtui ;;
-        a) foot -e pulsemixer ;;
-        t) foot -e btop ;;
+    local sel
+    sel="$(menu "SYSTEM > " ".. Back\nn. Network (wlctl)\ni. Wi-Fi (nmtui)\nm. Monitor (btop)\nu. Audio mixer (pulsemixer)")" || return
+    case "$sel" in
+        "") main_menu ;;
+        n) if have wlctl; then term wlctl; else term nmtui; fi ;;
+        i) term nmtui ;;
+        m) term btop ;;
+        u) term pulsemixer ;;
     esac
 }
 
@@ -61,7 +82,10 @@ menu_system() {
 # and a destructive one is the last thing that should sit under Enter on the
 # list you opened to paste from.
 menu_clip() {
-    case "$(menu "CLIPBOARD > " "p. Paste from history\nd. Delete an entry\nw. Wipe the history")" in
+    local sel
+    sel="$(menu "CLIPBOARD > " ".. Back\np. Paste from history\nd. Delete an entry\nw. Wipe the history")" || return
+    case "$sel" in
+        "") main_menu ;;
         p) uclip pick ;;
         d) uclip delete ;;
         w) uclip wipe ;;
@@ -84,8 +108,10 @@ menu_clip() {
 # session ends, so what this does now is hand the machine back to the login
 # screen - which is also the way to reach another account without a reboot.
 menu_power() {
-    local idle; idle="$(uidle state)"
-    case "$(menu "POWER > " "l. Lock screen\ni. Auto-dim + lock [${idle:-?}]\ns. Shutdown\nr. Reboot\ne. Log out")" in
+    local idle sel; idle="$(uidle state)"
+    sel="$(menu "POWER > " ".. Back\nl. Lock screen\ni. Auto-dim + lock [${idle:-?}]\ns. Shutdown\nr. Reboot\ne. Log out")" || return
+    case "$sel" in
+        "") main_menu ;;
         l) uidle lock ;;
         i) uidle toggle ;;
         s) systemctl poweroff ;;
@@ -96,7 +122,10 @@ menu_power() {
 
 # --- Window -----------------------------------------------------------------
 menu_window() {
-    case "$(menu "WINDOW > " "f. Fullscreen\no. Float\nt. Fold into tabs\ns. Split beside\nh. Hide to scratchpad\np. Pull from scratchpad\nb. Toggle bar")" in
+    local sel
+    sel="$(menu "WINDOW > " ".. Back\nf. Fullscreen\no. Float\nt. Fold into tabs\ns. Split beside\nh. Hide to scratchpad\np. Pull from scratchpad\nb. Toggle bar")" || return
+    case "$sel" in
+        "") main_menu ;;
         f) swaymsg fullscreen toggle ;;
         o) swaymsg floating toggle ;;
         t) swaymsg layout tabbed ;;
@@ -111,7 +140,7 @@ menu_window() {
 # Only offered when aiov2_ctl is installed, which only ./install.sh aio does.
 # Everything below is urf's job - see ~/.local/bin/urf for what each rail is.
 menu_rails() {
-    local key rail label state items=""
+    local key rail label state items="" sel
     # Each line carries its own key, so the letters stay lowercase like every
     # other menu here - a menu you need Shift for is a menu you need two hands
     # for. The state is read fresh: this is the one menu whose labels are not
@@ -125,7 +154,9 @@ l LORA LoRa
 g GPS GPS
 u USB USB-hub
 EOF
-    case "$(menu "RAILS > " "$items")" in
+    sel="$(menu "RAILS > " ".. Back\n$items")" || return
+    case "$sel" in
+        "") menu_radio ;;
         s) urf toggle SDR ;;
         l) urf toggle LORA ;;
         g) urf toggle GPS ;;
@@ -137,11 +168,13 @@ menu_radio() {
     # SDR++ is offered only when it is actually there: ./install.sh aio pulls
     # it from a rolling upstream asset, so unlike the rest of this menu it can
     # legitimately be absent on a machine that has the board.
-    local items="s. SDR listen"
+    local items=".. Back\ns. SDR listen" sel
     have sdrpp && items="$items\nw. SDR++ waterfall"
     have readsb && items="$items\na. ADS-B aircraft"
     items="$items\nl. LoRa mesh\ng. GPS monitor\nr. Rails (power)\nc. Mesh node\ni. Status"
-    case "$(menu "RADIO > " "$items")" in
+    sel="$(menu "RADIO > " "$items")" || return
+    case "$sel" in
+        "") main_menu ;;
         s) urf sdr ;;
         w) urf sdrpp ;;
         a) urf adsb ;;
@@ -156,15 +189,15 @@ menu_radio() {
 
 # --- Main -------------------------------------------------------------------
 main_menu() {
-    local items="a. Apps\nf. Files\nc. Clipboard\ns. System\np. Power\nw. Window"
+    local items="f. Files\nc. Clipboard\ns. System\np. Power\nw. Window"
     have aiov2_ctl && items="$items\nr. Radio"
     # Last, because it is the entry you stop needing - and the one you must be
     # able to find without knowing anything.
     items="$items\nh. Help (keys)"
     case "$(menu "≡ > " "$items")" in
-        # Applications. No `| xargs swaymsg exec --` here: without -d fuzzel is
-        # in app mode and spawns the .desktop entry itself, printing nothing.
-        a) fuzzel ;;
+        # Applications live behind $mod+d, not here - this menu is for the
+        # non-app actions, so there is no "a. Apps" round-trip into a second
+        # launcher and no `| xargs swaymsg exec --` to get wrong.
         f) menu_files ;;
         c) menu_clip ;;
         s) menu_system ;;

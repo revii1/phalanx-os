@@ -109,6 +109,7 @@ git pull && ./install.sh
 | Stage | What | Skips when |
 | :--- | :--- | :--- |
 | `packages` | `apt install` everything in `packages.list`. | Every name is already installed - checked against `dpkg` first, so a no-op run costs no `apt-get update`. |
+| `browser` | **LibreWolf**, through its own apt repository. Debian trixie packages no browser here, so LibreWolf's repo is enabled with `extrepo` and the package pulls security updates as ordinary apt ones. | The `librewolf` package is already installed. |
 | `tools` | **yazi**, **helix**, **wlctl**, **fzf-tab** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
 | `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. | The link already points at this clone. Links left over by files *deleted* from the repo are removed. |
 | `system` | The login screen (greetd + tuigreet on tty1, the banner, the session), `phalanx.txt` boot tweaks, keyd sticky modifiers, the console palette, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
@@ -907,8 +908,10 @@ Debian. `./install.sh aio` installs it and **disables its service**, and
 decoder, power the rail back down when you close the window.
 
 If you want the map after all, readsb can feed it: `--write-json <dir>` is the
-flag tar1090 is waiting for. That needs a browser, and this repo does not
-install one.
+flag tar1090 is waiting for. That needs a browser, and LibreWolf (the `browser`
+install stage) is there for it - but it is an escape hatch for pages like this,
+not the default way to use the machine. The terminal remains the premise; the
+browser is what you reach for when a page genuinely cannot fit in one.
 
 ### The mesh node is chosen once
 
@@ -1039,6 +1042,10 @@ agree about something:
 * **Boot straight into Sway again** -> the `[initial_session]` block at the
   bottom of `system/etc/greetd/config.toml`, then `./install.sh`.
 * **Packages** -> add a line to `packages.list`, re-run `./install.sh`.
+* **Browser** -> the `browser` stage installs LibreWolf from its own apt repo
+  (via `extrepo`, so `apt upgrade` keeps it updated). Remove it with
+  `sudo extrepo disable librewolf && sudo apt purge librewolf`. Its `.desktop`
+  already shows up in fuzzel (Ctrl+Space); there is no menu entry to add.
 * **Dotfiles** -> edit them in `$HOME` (you're editing the clone) and commit.
   Edits to a file that is already linked are live as soon as you save; new
   files need one `./install.sh` to get linked.
