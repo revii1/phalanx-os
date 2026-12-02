@@ -817,7 +817,7 @@ uConsole without the board, none of those exist and it stays out.
 | `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
 | `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
-| `meshtui` | LoRa chat, talking to `meshtasticd` over `127.0.0.1:4403`. |
+| `termtastic` | The default Meshtastic client - chat, nodes, telemetry and device config ([termtastic.app](https://termtastic.app)). Talks to `meshtasticd` over `127.0.0.1:4403`, or to a node on a serial port. |
 | `readsb` | The ADS-B decoder, from Debian. Its packaged service is **disabled on purpose** - see below. |
 | `gpsd` | pointed at `/dev/ttyAMA0` (CM5) or `/dev/ttyS0` (CM4), whichever this machine has. |
 | `phalanx-aio.txt` | SPI1, the UART and the PCF85063A RTC, included from `config.txt`. Per-module, from HackerGadgets' own setup guide. |
@@ -829,10 +829,10 @@ uConsole without the board, none of those exist and it stays out.
 | `s` | **SDR listen** - pick a band, and the rail powers down again when you close the window |
 | `w` | **SDR++ waterfall** - the same rail dance, then SDR++ Brown. Offered only when it is installed |
 | `a` | **ADS-B aircraft** - `readsb --interactive`, a live table of what is overhead. Rail off when you close it |
-| `l` | **LoRa mesh** - `meshtui` on the saved node, left running afterwards: a node that only lives while you watch it is not a node |
+| `l` | **LoRa mesh** - `termtastic` on the saved node; the LoRa rail is powered on to start it and off again when the client closes |
 | `g` | **GPS monitor** - `gpsmon`, also left running, because a cold fix costs minutes |
 | `r` | **Rails** - every rail with its current state, one tap to flip it |
-| `c` | **Mesh node** - change what `meshtui` connects to; only needed when the node changes |
+| `c` | **Mesh node** - change what `termtastic` connects to; only needed when the node changes |
 | `i` | **Status** - `aiov2_ctl --status`, including what the board is drawing |
 
 The bar grows an `SDR` / `LoRa` indicator **only while that rail is live** -
@@ -915,10 +915,12 @@ browser is what you reach for when a page genuinely cannot fit in one.
 
 ### The mesh node is chosen once
 
-`meshtui` has no config file: given neither `-i` nor `-s` it prints one line and
-exits, so the connection has to be supplied on every launch. Typing it every
-time is the thing a menu entry exists to remove, so `urf` works it out once and
-writes it to `~/.config/phalanx/mesh.conf`.
+`termtastic` has no command-line arguments: its connection lives in
+`~/.config/termtastic/app.ron`, read once at startup, and it connects to the
+*active* device on its own. So the node has to be decided before the client is
+opened, which is what a menu entry exists to do - `urf mesh` works it out once
+and writes it to `~/.config/phalanx/mesh.conf`, then translates that into
+termtastic's config on every launch.
 
 It looks for two kinds of node: anything under `/dev/serial/by-id/` (the stable
 name, not `ttyACM0` - it survives a reboot and says what the device is), and
@@ -929,9 +931,10 @@ of this machine and what is plugged into it. Edit it, delete it, or use
 `Radio > Mesh node` to be asked again.
 
 Only the on-board radio gets the LoRa rail switched on and `meshtasticd` waited
-for. A node on a serial port has its own power supply, and treating it like the
-SX1262 would mean refusing to open it because a board this uConsole may not even
-have is not answering.
+for - and it is switched **off again when the client closes**. The node lives
+only while you are in the client; leave the rail powered from
+`Radio > Rails > LoRa` if you want it to stay in the mesh after you quit. A node
+on a serial port has its own power supply and gets no rail treatment at all.
 
 **meshtasticd is the part that isn't packaged.** It owns the SX1262 and knows
 its pin map. HackerGadgets install it (with their GUI apps) via

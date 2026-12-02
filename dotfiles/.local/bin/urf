@@ -115,15 +115,14 @@ sdr_present() {
 mesh_ready() { (exec 3<>/dev/tcp/127.0.0.1/4403) 2>/dev/null; }
 
 # --------------------------------------------------------------------------
-# Which node meshtui talks to
+# Which node the mesh client talks to
 # --------------------------------------------------------------------------
-# meshtui has no config file. Given neither -i nor -s it prints one line and
-# exits, so the connection has to come from somewhere every single time - and
-# typing it every time is exactly what a menu entry is supposed to remove.
-#
-# So it is worked out once and written down. The file is generated, not shipped
-# with the dotfiles: which node you talk to is a property of this machine and
-# the hardware plugged into it, not of Phalanx. Delete it, or use
+# The client has no way to be told on the command line where to go, so the
+# connection is worked out once, written down, and translated on every launch
+# (meshtui got -i/-s flags, termtastic gets a config file - see
+# termtastic_config below). The file is generated, not shipped with the
+# dotfiles: which node you talk to is a property of this machine and the
+# hardware plugged into it, not of Phalanx. Delete it, or use
 # `urf mesh-target`, to be asked again.
 MESH_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/phalanx/mesh.conf"
 
@@ -135,12 +134,12 @@ mesh_load() {
 mesh_save() {
     mkdir -p "$(dirname "$MESH_CONF")"
     cat >"$MESH_CONF" <<EOF
-# Phalanx OS - how meshtui reaches your Meshtastic node.
+# Phalanx OS - how the mesh client reaches your Meshtastic node.
 #
 # Written by \`urf mesh\`. Edit it or delete it; \`urf mesh-target\` asks again.
-# The value is meshtui's own arguments: -i <host> for a node reachable over
-# the network (127.0.0.1 is meshtasticd on this machine), -s <device> for one
-# on a serial port.
+# The value is a connection spec: -i <host> for a node reachable over the
+# network (127.0.0.1 is meshtasticd on this machine), -s <device> for one on
+# a serial port. \`urf mesh\` translates it for the installed client.
 MESH_ARGS="$1"
 EOF
     MESH_ARGS="$1"
@@ -188,6 +187,75 @@ wait_for() {
         sleep 0.1
     done
     return 1
+}
+
+# --------------------------------------------------------------------------
+# termtastic: the default Meshtastic client
+# --------------------------------------------------------------------------
+# termtastic has no command-line arguments - its connection lives in its
+# config, ~/.config/termtastic/app.ron, which it reads once at startup and
+# connects to the *active* device on its own. So "open the client on the node
+# we chose" means "write that config first". Written on every launch, from the
+# node saved in mesh.conf; termtastic itself keeps the file in sync afterwards.
+#
+# The address format was verified against the binary: a HostAddr deserializes
+# as (host: ip("...") | domain("..."), port: Some(n)), and the devices set is
+# a plain list. Do not "clean up" the ip(...) wrapper into a bare string -
+# that is how this file stops loading and the client shows "app config load
+# failed" instead of connecting.
+TERMTASTIC_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/termtastic/app.ron"
+
+termtastic_config() {
+    local args="$1" device
+    case "$args" in
+        *127.0.0.1* | *localhost*)
+            device='Tcp(
+        name: Some("meshtasticd on this machine (AIO v2 SX1262)"),
+        address: (
+            host: ip("127.0.0.1"),
+            port: Some(4403),
+        ),
+    )'
+            ;;
+        -s\ *)
+            local dev="${args#-s }"
+            device="Serial(
+        name: Some(\"$(basename "$dev")\"),
+        address: \"$dev\",
+    )"
+            ;;
+        *) return 1 ;;
+    esac
+
+    mkdir -p "$(dirname "$TERMTASTIC_CONF")"
+    cat >"$TERMTASTIC_CONF" <<EOF
+// Phalanx OS - termtastic's connection config.
+//
+// Written by \`urf mesh\` on every launch, from the node saved in mesh.conf.
+// termtastic reads this once at startup and connects to the active device on
+// its own; there is no command-line way to tell it where to go.
+(
+    active_tab: Chat,
+    active_device: Some($device),
+    devices: [
+        $device,
+    ],
+    nodes_sort_by: Hops,
+    nodes_filter: "",
+    ui_config: (
+        is_top_padding_hidden: false,
+        is_bottom_padding_hidden: false,
+        is_left_padding_reduced: false,
+        is_right_padding_reduced: false,
+        chat_compact_mode: false,
+        nodes_compact_mode: false,
+    ),
+    general_config: (
+        disable_update_check: true,
+    ),
+)
+EOF
+    return 0
 }
 
 # --------------------------------------------------------------------------
@@ -355,7 +423,7 @@ Check that the USB rail is on too (Radio > Rails > USB)."
 }
 
 cmd_mesh() {
-    have meshtui || { say "meshtui is missing - run ./install.sh aio."; return 1; }
+    have termtastic || { say "termtastic is missing - run ./install.sh aio."; return 1; }
 
     if ! mesh_load; then
         mesh_choose
@@ -364,7 +432,7 @@ cmd_mesh() {
             1)
                 say "Nothing to talk to.
 
-meshtui needs a Meshtastic node: either one on a serial port, or meshtasticd
+termtastic needs a Meshtastic node: either one on a serial port, or meshtasticd
 on this machine driving the AIO v2's SX1262. Neither is here.
 
 meshtasticd is not packaged for this image. HackerGadgets install it with
@@ -380,11 +448,11 @@ and it needs a region set once before it will transmit:
     # node on a serial port is somebody else's power supply, and treating it
     # like the SX1262 would mean refusing to open it because a board this
     # machine may not even have is not answering.
+    local ours=0
     case "$MESH_ARGS" in
         *127.0.0.1* | *localhost*)
             need_ctl || return 1
             # aiov2_ctl starts meshtasticd itself when the LoRa rail comes up.
-            local ours=0
             is_on LORA || { aiov2_ctl LORA on; ours=1; }
             if ! wait_for mesh_ready 100; then
                 [ "$ours" = 1 ] && aiov2_ctl LORA off
@@ -392,25 +460,35 @@ and it needs a region set once before it will transmit:
 
 It is what drives the SX1262; without it the LoRa rail is just power.
 Check it with:  systemctl status meshtasticd
-Or point meshtui somewhere else:  urf mesh-target"
+Or point termtastic somewhere else:  urf mesh-target"
                 return 1
             fi
             ;;
     esac
 
-    # Left powered on purpose: a mesh node that only runs while you are looking
-    # at it is not a node. Radio > Rails > LoRa turns it off.
-    #
-    # Unquoted because MESH_ARGS is two arguments, and this file wrote it.
-    # shellcheck disable=SC2086
-    foot -e meshtui $MESH_ARGS
+    # The client takes its connection from its config; write it now from the
+    # saved node, and do not open a client that would have nowhere to go.
+    if ! termtastic_config "$MESH_ARGS"; then
+        [ "$ours" = 1 ] && aiov2_ctl LORA off
+        say "termtastic cannot connect to the saved node ($MESH_ARGS).
+Run urf mesh-target to pick another one."
+        return 1
+    fi
+
+    # The LoRa rail goes back off when the client closes: a mesh node that
+    # only lives while you are in the client is exactly what was asked for.
+    # Leave it powered from Radio > Rails > LoRa if you want it to stay in
+    # the mesh after you quit.
+    foot -e termtastic
+    [ "$ours" = 1 ] && aiov2_ctl LORA off
+    return 0
 }
 
 # For when the node changes - a different stick, or meshtasticd finally set up.
 cmd_mesh_target() {
     rm -f "$MESH_CONF"
     if mesh_choose; then
-        note "meshtui will now connect with: $MESH_ARGS"
+        note "termtastic will now connect with: $MESH_ARGS"
     else
         say "No Meshtastic node found - nothing on a serial port, and no
 meshtasticd installed on this machine."
@@ -446,7 +524,7 @@ Usage: urf <command> [feature]
   sdr            pick a band, power the SDR, listen; rail off on exit
   sdrpp          power the SDR, open SDR++ Brown; rail off when it closes
   adsb           power the SDR, aircraft table in the terminal (readsb)
-  mesh           open meshtui on the saved node (asks once, then remembers)
+  mesh           open termtastic on the saved node (asks once, then remembers)
   mesh-target    forget that node and pick again
   gps            power GPS, open gpsmon
 

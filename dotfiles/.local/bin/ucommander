@@ -189,15 +189,16 @@ menu_radio() {
 
 # --- Main -------------------------------------------------------------------
 main_menu() {
-    local items="f. Files\nc. Clipboard\ns. System\np. Power\nw. Window"
+    local items="a. Apps\nf. Files\nc. Clipboard\ns. System\np. Power\nw. Window"
     have aiov2_ctl && items="$items\nr. Radio"
     # Last, because it is the entry you stop needing - and the one you must be
     # able to find without knowing anything.
     items="$items\nh. Help (keys)"
     case "$(menu "≡ > " "$items")" in
-        # Applications live behind $mod+d, not here - this menu is for the
-        # non-app actions, so there is no "a. Apps" round-trip into a second
-        # launcher and no `| xargs swaymsg exec --` to get wrong.
+        # Apps is the same fuzzel launcher $mod+d opens, so the menu is a safe
+        # place to look when you already have it open and are not sure where a
+        # thing lives.
+        a) fuzzel ;;
         f) menu_files ;;
         c) menu_clip ;;
         s) menu_system ;;
