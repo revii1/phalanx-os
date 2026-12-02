@@ -965,12 +965,19 @@ whether the config has a radio defined, the state of the LoRa rail, any serial
 nodes, and the saved choice. It is read-only and needs no sudo; the report is
 also written to `/tmp/phalanx-mesh-diag.txt` so it can be copied off the device.
 
+When the message is the other one - `meshtasticd is not answering on
+127.0.0.1:4403` - `./tools/diag-meshtasticd.sh` is the focused version: SPI1
+(`/dev/spidev1.0`), the AIO v2 radio profile, `sudo -n` (which is how aiov2_ctl
+starts the unit), `start-limit-hit`, the daemon's journal and the LoRa rail. It
+ends with a verdict naming the one that is wrong.
+
 ## Repository Layout
 
 ```
 install.sh        installer and updater - no arguments does everything
 tools/            prepare-image.sh (host: fixes the base image)
                   diag-mesh.sh (device: read-only mesh/Radio diagnostic)
+                  diag-meshtasticd.sh (device: focused 4403/meshtasticd diagnostic)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
   .zshenv .zshrc .zprofile
