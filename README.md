@@ -110,7 +110,7 @@ git pull && ./install.sh
 | :--- | :--- | :--- |
 | `packages` | `apt install` everything in `packages.list`. | Every name is already installed - checked against `dpkg` first, so a no-op run costs no `apt-get update`. |
 | `browser` | **LibreWolf**, through its own apt repository. Debian trixie packages no browser here, so LibreWolf's repo is enabled with `extrepo` and the package pulls security updates as ordinary apt ones. | The `librewolf` package is already installed. |
-| `tools` | **yazi**, **helix**, **wlctl**, **fzf-tab** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
+| `tools` | **yazi**, **helix**, **wlctl**, **fzf-tab**, **termtastic** and **JetBrainsMono Nerd Font** from upstream releases - Debian trixie packages none of them. Versions pinned at the top of `install.sh`; wlctl is checked against the SHA-256 upstream publishes next to it. | The pinned version is the installed one. `--force` redoes them anyway. |
 | `dotfiles` | Symlinks every file under `dotfiles/` to the matching path in `$HOME`. Anything already there is moved aside to `<name>.bak-<timestamp>`. | The link already points at this clone. Links left over by files *deleted* from the repo are removed. |
 | `system` | The login screen (greetd + tuigreet on tty1, the banner, the session), `phalanx.txt` boot tweaks, keyd sticky modifiers, the console palette, service fixes, login shell → zsh, hardware groups. | Each file already has the content it would be given. |
 | `aio` | The HackerGadgets AIO v2 expansion - see below. | Included in a default run **only on a machine that already has it**. |
@@ -130,7 +130,7 @@ then run it by name once:
 Naming any stage runs exactly those, in the order you name them:
 
 ```bash
-./install.sh tools --force     # redo yazi/helix/wlctl/fonts at the pinned versions
+./install.sh tools --force     # redo yazi/helix/wlctl/termtastic/fonts at the pinned versions
 ./install.sh --help
 ```
 
@@ -817,7 +817,7 @@ uConsole without the board, none of those exist and it stays out.
 | `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
 | `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
-| `termtastic` | The default Meshtastic client - chat, nodes, telemetry and device config ([termtastic.app](https://termtastic.app)). Talks to `meshtasticd` over `127.0.0.1:4403`, or to a node on a serial port. |
+| `termtastic` | The default Meshtastic client - chat, nodes, telemetry and device config ([termtastic.app](https://termtastic.app)). Installed by the `tools` stage, on every machine; the Radio menu here opens it against `meshtasticd` over `127.0.0.1:4403`, or a node on a serial port. |
 | `readsb` | The ADS-B decoder, from Debian. Its packaged service is **disabled on purpose** - see below. |
 | `gpsd` | pointed at `/dev/ttyAMA0` (CM5) or `/dev/ttyS0` (CM4), whichever this machine has. |
 | `phalanx-aio.txt` | SPI1, the UART and the PCF85063A RTC, included from `config.txt`. Per-module, from HackerGadgets' own setup guide. |

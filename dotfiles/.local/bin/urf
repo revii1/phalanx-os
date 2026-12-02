@@ -423,7 +423,7 @@ Check that the USB rail is on too (Radio > Rails > USB)."
 }
 
 cmd_mesh() {
-    have termtastic || { say "termtastic is missing - run ./install.sh aio."; return 1; }
+    have termtastic || { say "termtastic is missing - run ./install.sh (the tools stage installs it)."; return 1; }
 
     if ! mesh_load; then
         mesh_choose

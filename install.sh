@@ -21,10 +21,11 @@ HELIX_VERSION="${HELIX_VERSION:-25.07.1}"
 NERD_FONTS_VERSION="${NERD_FONTS_VERSION:-v3.5.0}"
 WLCTL_VERSION="${WLCTL_VERSION:-v0.1.9}"
 FZF_TAB_VERSION="${FZF_TAB_VERSION:-v1.3.0}"
+# The default Meshtastic client - an upstream release like the others here.
+TERMTASTIC_VERSION="${TERMTASTIC_VERSION:-v1.1.2}"
 # AIO v2 only (the `aio` stage).
 MESHTUI_VERSION="${MESHTUI_VERSION:-0.13.0}"
 AIOV2_CTL_REF="${AIOV2_CTL_REF:-main}"
-TERMTASTIC_VERSION="${TERMTASTIC_VERSION:-v1.1.2}"
 
 FORCE=0
 BACKUP_SUFFIX="bak-$(date +%Y%m%d-%H%M%S)"
@@ -47,11 +48,12 @@ separate command for "just the dotfiles" or "just the radio board":
 Stages:
   packages   apt packages from packages.list
   browser    LibreWolf, via its own apt repository (extrepo) - not in Debian
-  tools      yazi, helix, wlctl, fzf-tab, JetBrainsMono Nerd Font (upstream releases)
+  tools      yazi, helix, wlctl, fzf-tab, termtastic, JetBrainsMono Nerd Font
+             (upstream releases)
   dotfiles   symlink dotfiles/ into \$HOME
   system     login screen (greetd + tuigreet), boot config, keyd, services,
              console palette, shell, groups
-  aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, termtastic, gpsd, the
+  aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, meshtui, gpsd, the
              SPI/UART/RTC overlays
 
 The aio stage is the one exception to "no arguments does everything", and only
@@ -232,6 +234,40 @@ stage_tools() {
         rm -rf "$tmp"
     else
         info "JetBrainsMono Nerd Font $NERD_FONTS_VERSION already installed"
+    fi
+
+    # termtastic - the default Meshtastic client (chat, nodes, telemetry,
+    # traceroutes and full device configuration in a terminal). Replaces
+    # meshtui in the Radio menu; meshtui stays installed for anyone who wants
+    # it, but `urf mesh` opens termtastic. Not packaged in Debian trixie and
+    # no apt repo yet ("Debian APT: coming soon" upstream), so like the other
+    # tools here it is a pinned single-binary upstream release.
+    #
+    # Installed in this stage - not in `aio` - on purpose: it connects to any
+    # Meshtastic node, serial or meshtasticd, so it belongs on every machine,
+    # board or not. The LoRa rail dance around it lives in `urf mesh` and only
+    # happens when the AIO v2 board is actually there.
+    #
+    # It has no command-line arguments: the connection comes from its config,
+    # ~/.config/termtastic/app.ron, which `urf mesh` writes on every launch
+    # from the node saved in mesh.conf.
+    local termtastic_dir=/opt/termtastic
+    if [ "$FORCE" = 1 ] || [ "$(cat "$termtastic_dir/.phalanx-version" 2>/dev/null)" != "$TERMTASTIC_VERSION" ] \
+        || ! command -v termtastic >/dev/null 2>&1; then
+        info "termtastic $TERMTASTIC_VERSION"
+        local tmp; tmp="$(mktemp -d)"
+        if curl -fL --retry 3 --progress-bar -o "$tmp/termtastic.tar.gz" \
+            "https://github.com/acelot/termtastic/releases/download/${TERMTASTIC_VERSION}/termtastic-aarch64-unknown-linux-gnu.tar.gz"; then
+            sudo tar -xzf "$tmp/termtastic.tar.gz" -C "$tmp"
+            sudo install -m 0755 -D "$tmp/termtastic" /usr/local/bin/termtastic
+            sudo mkdir -p "$termtastic_dir"
+            echo "$TERMTASTIC_VERSION" | sudo tee "$termtastic_dir/.phalanx-version" >/dev/null
+        else
+            warn "termtastic $TERMTASTIC_VERSION could not be downloaded"
+        fi
+        rm -rf "$tmp"
+    else
+        info "termtastic $TERMTASTIC_VERSION already installed"
     fi
 }
 
@@ -759,36 +795,6 @@ stage_aio() {
         rm -rf "$tmp"
     else
         info "meshtui $MESHTUI_VERSION already installed"
-    fi
-
-    # --- termtastic ----------------------------------------------------------
-    # The default Meshtastic client, replacing meshtui in the Radio menu:
-    # chat, nodes, telemetry, traceroutes and full device configuration in a
-    # terminal. meshtui stays installed for anyone who wants it, but `urf mesh`
-    # opens termtastic. Like yazi/helix it is a pinned single-binary upstream
-    # release - not packaged in Debian trixie, and no apt repo yet ("Debian
-    # APT: coming soon" upstream).
-    #
-    # It has no command-line arguments: the connection comes from its config,
-    # ~/.config/termtastic/app.ron, which `urf mesh` writes on every launch
-    # from the node saved in mesh.conf. The version marker under /opt/termtastic
-    # is what the skip check compares against, like the other upstream tools.
-    local termtastic_dir=/opt/termtastic
-    if [ "$FORCE" = 1 ] || [ "$(cat "$termtastic_dir/.phalanx-version" 2>/dev/null)" != "$TERMTASTIC_VERSION" ]; then
-        info "termtastic $TERMTASTIC_VERSION"
-        local tmp; tmp="$(mktemp -d)"
-        if curl -fL --retry 3 --progress-bar -o "$tmp/termtastic.tar.gz" \
-            "https://github.com/acelot/termtastic/releases/download/${TERMTASTIC_VERSION}/termtastic-aarch64-unknown-linux-gnu.tar.gz"; then
-            sudo tar -xzf "$tmp/termtastic.tar.gz" -C "$tmp"
-            sudo install -m 0755 -D "$tmp/termtastic" /usr/local/bin/termtastic
-            sudo mkdir -p "$termtastic_dir"
-            echo "$TERMTASTIC_VERSION" | sudo tee "$termtastic_dir/.phalanx-version" >/dev/null
-        else
-            warn "termtastic $TERMTASTIC_VERSION could not be downloaded"
-        fi
-        rm -rf "$tmp"
-    else
-        info "termtastic $TERMTASTIC_VERSION already installed"
     fi
 
     # --- SDR++ Brown ---------------------------------------------------------
