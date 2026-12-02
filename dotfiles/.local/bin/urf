@@ -145,6 +145,23 @@ EOF
     MESH_ARGS="$1"
 }
 
+# Is meshtasticd installed on this machine?
+#
+# NOT `command -v meshtasticd`, and this is the same trap greetd_present and
+# keyd_present in install.sh exist for: the HackerGadgets guide and the
+# packaged unit both run the daemon from /usr/sbin/meshtasticd, and Debian does
+# not put /usr/sbin on a normal user's PATH - so `command -v` says "not
+# installed" on a machine where meshtasticd is installed and working. The unit
+# file and the config directory are the fallbacks.
+mesh_daemon_present() {
+    command -v meshtasticd >/dev/null 2>&1 && return 0
+    [ -x /usr/sbin/meshtasticd ] && return 0
+    [ -x /usr/bin/meshtasticd ] && return 0
+    [ -x /usr/local/bin/meshtasticd ] && return 0
+    [ -d /etc/meshtasticd ] && return 0
+    systemctl cat meshtasticd.service >/dev/null 2>&1
+}
+
 # One "args|label" line per node this machine could plausibly talk to.
 mesh_candidates() {
     local d
@@ -157,7 +174,7 @@ mesh_candidates() {
     # Not `mesh_ready` here: at this point the LoRa rail is usually still off,
     # so meshtasticd is not running and the port is not open. Whether it is
     # *installed* is the question that can be answered before powering things.
-    if command -v meshtasticd >/dev/null || systemctl cat meshtasticd.service >/dev/null 2>&1; then
+    if mesh_daemon_present; then
         printf -- '-i 127.0.0.1|meshtasticd on this machine (AIO v2 SX1262)\n'
     fi
 }
@@ -435,9 +452,12 @@ cmd_mesh() {
 termtastic needs a Meshtastic node: either one on a serial port, or meshtasticd
 on this machine driving the AIO v2's SX1262. Neither is here.
 
-meshtasticd is not packaged for this image. HackerGadgets install it with
+meshtasticd is the daemon that owns the SX1262. Check whether it is installed:
+  command -v meshtasticd    or:  ls -l /usr/sbin/meshtasticd
+  systemctl status meshtasticd --no-pager
+If it is missing, install it (HackerGadgets bundle, GUI apps included):
   sudo aiov2_ctl --add-apps
-and it needs a region set once before it will transmit:
+or `apt install meshtasticd` from the Meshtastic repo, then set a region once:
   meshtastic --set lora.region EU_868"
                 return 1
                 ;;
