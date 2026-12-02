@@ -815,7 +815,7 @@ uConsole without the board, none of those exist and it stays out.
 | | |
 | :--- | :--- |
 | `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
-| `meshtasticd` | The daemon that owns the SX1262, from [Meshtastic's Debian beta repo](https://meshtastic.org/docs/meshtasticd/installation/debian). This stage also drops the AIO v2 pin map into `/etc/meshtasticd/config.d/` and keeps the service **off at boot** - `urf mesh` powers GPIO16 and starts it, and stops it when the client closes. |
+| `meshtasticd` | The daemon that owns the SX1262, from [Meshtastic's Debian beta repo](https://meshtastic.org/docs/meshtasticd/installation/debian). This stage also drops the AIO v2 pin map into `/etc/meshtasticd/config.d/` and keeps the service **off at boot** - `urf mesh` powers GPIO16 and starts it, and stops it when the client closes. A sudoers rule scoped to this one unit lets aiov2_ctl do that from a keybinding (`sudo -n` never prompts). |
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
 | `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
 | `termtastic` | The default Meshtastic client - chat, nodes, telemetry and device config ([termtastic.app](https://termtastic.app)). Installed by the `tools` stage, on every machine; the Radio menu here opens it against `meshtasticd` over `127.0.0.1:4403`, or a node on a serial port. |
@@ -996,6 +996,7 @@ system/           files that need root, installed (not linked)
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
   etc/keyd/default.conf           sticky modifiers
   etc/meshtasticd/config.d/aio-v2-lora.yaml   SX1262 pin map for the AIO v2
+  etc/sudoers.d/phalanx-meshtasticd.in        NOPASSWD for that unit only
   etc/greetd/config.toml          the login screen: greeter, flags, theme
   etc/issue                       its banner, and every getty's
   etc/vtrgb                       the console's sixteen colours

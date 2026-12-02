@@ -871,6 +871,31 @@ stage_aio() {
         info "meshtasticd: on-demand only - 'urf mesh' powers the rail and starts it"
     fi
 
+    # --- sudoers -------------------------------------------------------------
+    # aiov2_ctl starts meshtasticd with `sudo -n`, and -n never prompts. On a
+    # machine whose sudo wants a password the start fails silently and the
+    # 4403 wait times out - the exact failure `urf mesh` reports. This rule is
+    # scoped to the meshtasticd unit; every other sudo call still prompts.
+    #
+    # Validated with visudo before it lands: a broken file in sudoers.d can
+    # take sudo away entirely, so a failed check must leave the system alone.
+    if command -v visudo >/dev/null; then
+        local rule; rule="$(mktemp)"
+        sed "s/__USER__/$USER/g" "$REPO_DIR/system/etc/sudoers.d/phalanx-meshtasticd.in" >"$rule"
+        if sudo visudo -cf "$rule" >/dev/null 2>&1; then
+            if sudo install -m 0440 -o root -g root "$rule" /etc/sudoers.d/phalanx-meshtasticd; then
+                info "sudo: meshtasticd start/stop without a password (that unit only)"
+            else
+                warn "could not install the sudoers rule - aiov2_ctl will need a password"
+            fi
+        else
+            warn "sudoers rule failed validation - not installed"
+        fi
+        rm -f "$rule"
+    else
+        warn "visudo not found - aiov2_ctl cannot start meshtasticd without a prompt"
+    fi
+
     # --- meshtui -------------------------------------------------------------
     if [ "$FORCE" = 1 ] || [ "$(dpkg-query -W -f='${Version}' meshtui 2>/dev/null)" != "$MESHTUI_VERSION" ]; then
         info "meshtui $MESHTUI_VERSION"

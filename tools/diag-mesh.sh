@@ -170,8 +170,18 @@ fi
 sec "8. AIO v2 board and rail control"
 printf 'SPI1 (SX1262 bus): '
 if [ -e /dev/spidev1.0 ]; then echo 'present'; else echo 'MISSING - overlay not active (reboot?)'; fi
-printf 'sudo -n (aiov2_ctl uses it to start meshtasticd): '
-if sudo -n true 2>/dev/null; then echo 'works without a password'; else echo 'NEEDS A PASSWORD - aiov2_ctl cannot start the daemon'; fi
+printf 'sudo -n for meshtasticd (aiov2_ctl uses it to start the daemon): '
+if ! have sudo; then
+    echo 'sudo not available'
+else
+    probe="$(sudo -n systemctl is-enabled --quiet meshtasticd 2>&1)"
+    case "$probe" in
+        *"password is required"* | *"not allowed"* | *"a terminal is required"*)
+            echo 'DENIED - ./install.sh aio installs the scoped NOPASSWD rule' ;;
+        *)
+            echo 'allowed' ;;
+    esac
+fi
 if have aiov2_ctl; then
     ctl=1
     printf 'aiov2_ctl: %s\n' "$(command -v aiov2_ctl)"

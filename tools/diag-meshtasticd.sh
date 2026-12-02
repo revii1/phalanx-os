@@ -86,15 +86,28 @@ fi
 sec "4. can aiov2_ctl start it without a password?"
 # aiov2_ctl does `sudo -n systemctl start meshtasticd`; -n never prompts, so on
 # a machine where sudo wants a password the start fails silently and the port
-# simply never opens. This probe is the only way to see that from outside.
-if sudo -n true 2>/dev/null; then
-    sudo_ok=1
-    printf 'sudo -n: works without a password\n'
+# simply never opens. Probe the exact command the sudoers rule covers, not
+# `sudo -n true` - the rule is deliberately scoped to this one unit, so a
+# general probe would still fail after the rule is installed.
+if have sudo; then
+    probe="$(sudo -n systemctl is-enabled --quiet meshtasticd 2>&1)"
+    case "$probe" in
+        *"password is required"* | *"not allowed"* | *"a terminal is required"*)
+            printf 'sudo -n systemctl ... meshtasticd: DENIED\n'
+            printf 'aiov2_ctl cannot start the daemon. ./install.sh aio installs a\n'
+            printf 'NOPASSWD rule scoped to this unit. Until then, start it by hand\n'
+            printf 'to see the real error:\n'
+            printf '  aiov2_ctl LORA on\n'
+            printf '  sudo systemctl start meshtasticd\n'
+            ;;
+        *)
+            sudo_ok=1
+            printf 'sudo -n systemctl ... meshtasticd: allowed (unit: %s)\n' \
+                "$(systemctl is-enabled meshtasticd 2>&1 || true)"
+            ;;
+    esac
 else
-    printf 'sudo -n: NEEDS A PASSWORD - aiov2_ctl cannot start meshtasticd\n'
-    printf 'Start it by hand to see the real error:\n'
-    printf '  aiov2_ctl LORA on\n'
-    printf '  sudo systemctl start meshtasticd\n'
+    printf 'sudo: not available\n'
 fi
 
 # --------------------------------------------------------------------------
@@ -150,9 +163,10 @@ if [ "$spi" = 0 ]; then
 elif [ "$profile" = 0 ]; then
     printf '* meshtasticd has no AIO v2 radio profile. Run ./install.sh aio.\n'
 elif [ "$sudo_ok" = 0 ]; then
-    printf '* aiov2_ctl cannot start the daemon: sudo -n wants a password.\n'
-    printf '  Test by hand:  aiov2_ctl LORA on && sudo systemctl start meshtasticd\n'
-    printf '  (a narrow NOPASSWD rule for the meshtasticd unit is the fix).\n'
+    printf '* aiov2_ctl cannot start the daemon: sudo -n is denied for the\n'
+    printf '  meshtasticd unit. Run ./install.sh aio to install the scoped\n'
+    printf '  NOPASSWD rule, then try urf mesh again.\n'
+    printf '  To confirm by hand:  aiov2_ctl LORA on && sudo systemctl start meshtasticd\n'
 elif [ "$limit" = 1 ]; then
     printf '* systemd gave up on meshtasticd after a crash loop (start-limit-hit).\n'
     printf '  Clear it and retry:\n'

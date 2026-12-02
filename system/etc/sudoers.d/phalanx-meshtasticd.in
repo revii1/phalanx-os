@@ -1,0 +1,20 @@
+# Phalanx OS - the LoRa daemon, started and stopped by `urf mesh`.
+#
+# aiov2_ctl powers GPIO16 and then runs `sudo -n systemctl start meshtasticd`.
+# The -n means "never prompt": on a machine where sudo wants a password that
+# start fails silently and 127.0.0.1:4403 never opens, which is exactly the
+# failure `urf mesh` reports. This rule lets that one workflow run from a
+# keybinding. Every command is scoped to the meshtasticd unit; sudo still
+# prompts for everything else.
+#
+# Installed by ./install.sh aio with the invoking user substituted for
+# __USER__. Delete this file to go back to prompting.
+Cmnd_Alias PHALANX_MESHTASTICD = \
+    /usr/bin/systemctl start meshtasticd, \
+    /usr/bin/systemctl stop meshtasticd, \
+    /usr/bin/systemctl restart meshtasticd, \
+    /usr/bin/systemctl is-active --quiet meshtasticd, \
+    /usr/bin/systemctl is-enabled --quiet meshtasticd, \
+    /usr/bin/systemctl disable --now meshtasticd
+
+__USER__ ALL=(root) NOPASSWD: PHALANX_MESHTASTICD
