@@ -895,6 +895,11 @@ has to produce, and with nothing producing one it says exactly that:
 could not find aircraft.json in any usual places!
 ```
 
+`./install.sh aio` recognises the half-configured package that leaves behind
+(the status dpkg reports as `iF`) and removes it before its own apt calls, so a
+failed `--add-apps` does not have to be repaired by hand first. Nothing else on
+the machine depends on tar1090.
+
 The usual answer is to run a decoder as a service - and on this machine that
 answer is wrong twice over. A decoder starting at boot finds no dongle, because
 GPIO 7 is off and the RTL-SDR is not powered until something asks for it, so it

@@ -734,6 +734,28 @@ stage_browser() {
 stage_aio() {
     log "HackerGadgets AIO v2"
 
+    # A half-configured tar1090 blocks every apt call in this stage, and the
+    # error it prints ("could not find aircraft.json") has nothing to do with
+    # what the stage was installing. It comes from `aiov2_ctl --add-apps`:
+    # tar1090's postinst wants a decoder's aircraft.json, no decoder is
+    # running, so dpkg leaves the package unpacked and apt refuses to go on.
+    #
+    # Phalanx does not use tar1090 - `urf adsb` runs readsb directly - so the
+    # stuck package is removed rather than fed a fake JSON file. `--fix-broken`
+    # then finishes whatever else the failed --add-apps left behind.
+    if dpkg-query -W -f='${db:Status-Abbrev}' tar1090 2>/dev/null | grep -qE '^.[FUH]'; then
+        warn "tar1090 is half-configured (left by aiov2_ctl --add-apps) and blocks apt"
+        info "removing tar1090 - 'urf adsb' uses readsb directly and does not need it"
+        sudo dpkg --remove --force-remove-reinstreq tar1090 >/dev/null 2>&1 ||
+            sudo dpkg --purge --force-all tar1090 >/dev/null 2>&1 ||
+            warn "could not remove tar1090 - run: sudo dpkg --remove --force-remove-reinstreq tar1090"
+        sudo apt-get --fix-broken install -y >/dev/null 2>&1 || true
+        if [ -n "$(sudo dpkg --audit 2>/dev/null)" ]; then
+            warn "dpkg still reports unfinished packages:"
+            sudo dpkg --audit 2>&1 | sed 's/^/  /'
+        fi
+    fi
+
     # rtl-sdr brings the udev rules and the modprobe blacklist that keep the
     # kernel's DVB driver off the dongle; alsa-utils/pipewire-alsa are what
     # let `rtl_fm | aplay` reach the speaker through PipeWire.
