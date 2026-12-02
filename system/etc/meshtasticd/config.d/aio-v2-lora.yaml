@@ -1,0 +1,29 @@
+# HackerGadgets AIO v2 - SX1262 LoRa module
+#
+# meshtasticd merges every .yaml in /etc/meshtasticd/config.d/ over its own
+# config.yaml, so this fragment is the whole hardware description of the AIO
+# v2's radio: which chip, which SPI device, and the three GPIOs it is wired to.
+#
+# The values are HackerGadgets' own, from their AIO v2 setup guide and the
+# uconsole-scripts reference configuration. They are not guesses:
+#
+#   spidev1.0      the SX1262 sits on SPI1-CE0, brought up by dtoverlay=spi1-1cs
+#                  in /boot/firmware/phalanx-aio.txt
+#   IRQ 26         DIO1
+#   Busy 24        BUSY
+#   Reset 25       NRESET
+#   DIO2           drives the module's antenna TX/RX switch
+#   DIO3           powers the module's TCXO
+#
+# GPIO16 is the power gate, not a meshtasticd setting: the rail has to be high
+# before the daemon probes the radio. `urf mesh` does that through aiov2_ctl,
+# which also starts the service; see the comment there.
+
+Lora:
+  Module: sx1262
+  DIO2_AS_RF_SWITCH: true
+  DIO3_TCXO_VOLTAGE: true
+  IRQ: 26
+  Busy: 24
+  Reset: 25
+  spidev: spidev1.0

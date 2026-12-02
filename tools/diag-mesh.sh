@@ -35,7 +35,7 @@ printf 'as:  %s@%s\n' "${USER:-?}" "$(hostname 2>/dev/null || echo '?')"
 printf 'This is read-only. Nothing is installed, started or changed.\n'
 
 # Flags the verdict at the end is built from.
-urf_fix=0; tt=0; md_bin=0; md_cfg=0; md_unit=0; ctl=0; port=0; saved=0
+urf_fix=0; tt=0; md_bin=0; md_cfg=0; md_unit=0; md_profile=0; ctl=0; port=0; saved=0; onboard=1
 
 # --------------------------------------------------------------------------
 sec "1. system"
@@ -128,6 +128,8 @@ if have systemctl; then
     systemctl cat meshtasticd.service 2>&1 | grep -E '^(#|ExecStart|User|Group|Restart)' | head -12
     printf '\nstatus:\n'
     systemctl status meshtasticd --no-pager -l 2>&1 | head -15
+    printf '\nrecent journal:\n'
+    journalctl -u meshtasticd -n 30 --no-pager 2>&1 | tail -30
 else
     printf 'systemctl: not available\n'
 fi
@@ -139,6 +141,12 @@ sec "6. meshtasticd - config"
 ls -la /etc/meshtasticd 2>&1
 printf '\nconfig.d / available.d:\n'
 ls -la /etc/meshtasticd/config.d /etc/meshtasticd/available.d 2>&1
+if [ -r /etc/meshtasticd/config.d/aio-v2-lora.yaml ]; then
+    md_profile=1
+    printf '\nAIO v2 LoRa profile: present\n'
+else
+    printf '\nAIO v2 LoRa profile: MISSING (./install.sh aio installs it)\n'
+fi
 printf '\nactive config (comments stripped):\n'
 if [ -r /etc/meshtasticd/config.yaml ]; then
     grep -vE '^[[:space:]]*(#|$)' /etc/meshtasticd/config.yaml | head -30
@@ -160,6 +168,10 @@ fi
 
 # --------------------------------------------------------------------------
 sec "8. AIO v2 board and rail control"
+printf 'SPI1 (SX1262 bus): '
+if [ -e /dev/spidev1.0 ]; then echo 'present'; else echo 'MISSING - overlay not active (reboot?)'; fi
+printf 'sudo -n (aiov2_ctl uses it to start meshtasticd): '
+if sudo -n true 2>/dev/null; then echo 'works without a password'; else echo 'NEEDS A PASSWORD - aiov2_ctl cannot start the daemon'; fi
 if have aiov2_ctl; then
     ctl=1
     printf 'aiov2_ctl: %s\n' "$(command -v aiov2_ctl)"
@@ -195,6 +207,7 @@ if [ -r "$MESH_CONF" ]; then
     saved_args="$(sed -n 's/^MESH_ARGS="\(.*\)"$/\1/p' "$MESH_CONF" | tail -1)"
     case "$saved_args" in
         -s\ *)
+            onboard=0
             dev="${saved_args#-s }"; dev="${dev%% *}"
             if [ -e "$dev" ]; then
                 printf 'saved serial node: %s (present)\n' "$dev"
@@ -229,10 +242,16 @@ elif [ "$tt" = 0 ]; then
     printf '  installs it on every machine, board or not.\n'
 elif [ "$md_bin$md_cfg$md_unit" = 000 ]; then
     printf '* meshtasticd is NOT installed anywhere urf looks. That is the\n'
-    printf '  "Nothing to talk to" branch. Install it with the HackerGadgets\n'
-    printf '  bundle (pulls in GUI apps too):\n'
-    printf '    sudo aiov2_ctl --add-apps\n'
-    printf '  or add the Meshtastic apt repo and install just the daemon.\n'
+    printf '  "Nothing to talk to" branch. `./install.sh aio` installs it,\n'
+    printf '  adds the AIO v2 pin map and keeps it off at boot.\n'
+elif [ "$onboard" = 1 ] && [ ! -e /dev/spidev1.0 ]; then
+    printf '* /dev/spidev1.0 is missing - the SX1262 SPI1 bus does not exist.\n'
+    printf '  `./install.sh aio` adds dtoverlay=spi1-1cs to config.txt; it\n'
+    printf '  only takes effect after a reboot.\n'
+elif [ "$onboard" = 1 ] && [ "$md_profile" = 0 ]; then
+    printf '* meshtasticd has no AIO v2 radio profile, so it finds no sx1262\n'
+    printf '  and exits. `./install.sh aio` installs\n'
+    printf '  /etc/meshtasticd/config.d/aio-v2-lora.yaml.\n'
 elif [ "$port" = 0 ]; then
     printf '* meshtasticd is installed but nothing answers on 4403 right now.\n'
     printf '  If you ran this without `urf mesh`, that is expected (rail off).\n'

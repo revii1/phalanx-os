@@ -815,6 +815,7 @@ uConsole without the board, none of those exist and it stays out.
 | | |
 | :--- | :--- |
 | `aiov2_ctl` | [upstream](https://github.com/hackergadgets/aiov2_ctl), cloned to `~/.local/src/aiov2_ctl`. Drives the rails via `pinctrl`. Its own `aiov2_ctl --update` keeps working. |
+| `meshtasticd` | The daemon that owns the SX1262, from [Meshtastic's Debian beta repo](https://meshtastic.org/docs/meshtasticd/installation/debian). This stage also drops the AIO v2 pin map into `/etc/meshtasticd/config.d/` and keeps the service **off at boot** - `urf mesh` powers GPIO16 and starts it, and stops it when the client closes. |
 | `rtl-sdr` | `rtl_fm` and friends, plus the udev rules and the DVB-driver blacklist that keep the dongle usable. |
 | `sdrpp` | **SDR++ Brown** ([sannysanoff's fork](https://github.com/sannysanoff/SDRPlusPlus)), from its `sdrpp_debian_trixie_aarch64.deb` - a build for this exact Debian release, so nothing is compiled on the CM5. |
 | `termtastic` | The default Meshtastic client - chat, nodes, telemetry and device config ([termtastic.app](https://termtastic.app)). Installed by the `tools` stage, on every machine; the Radio menu here opens it against `meshtasticd` over `127.0.0.1:4403`, or a node on a serial port. |
@@ -936,11 +937,21 @@ only while you are in the client; leave the rail powered from
 `Radio > Rails > LoRa` if you want it to stay in the mesh after you quit. A node
 on a serial port has its own power supply and gets no rail treatment at all.
 
-**meshtasticd is the part that isn't packaged.** It owns the SX1262 and knows
-its pin map. HackerGadgets install it (with their GUI apps) via
-`sudo aiov2_ctl --add-apps`, and a region has to be set once before the radio
-will transmit: `meshtastic --set lora.region EU_868`. Until then the LoRa entry
-says exactly that instead of opening a client with nothing behind it.
+**meshtasticd is what owns the radio.** The AIO v2's SX1262 is wired to SPI1,
+not to a USB serial port, so there is no `/dev/ttyACM` for a client to open.
+The daemon is installed by `./install.sh aio` from Meshtastic's Debian beta
+repo, together with the pin map in `/etc/meshtasticd/config.d/aio-v2-lora.yaml`
+(SX1262, `spidev1.0`, IRQ 26 / Busy 24 / Reset 25), and it is kept **off at
+boot**: the rail is off then, and a daemon that starts before it is powered
+fails five times in ten seconds and then sits on systemd's `start-limit-hit`
+for the rest of the boot. `urf mesh` powers GPIO16 first and aiov2_ctl starts
+the service; `urf` stops it again when the client closes.
+
+termtastic supports serial and BLE as well - for USB Meshtastic radios and
+phones - it is only the on-board SX1262 that has no serial port of its own. A
+region has to be set once before the radio will transmit: termtastic's Settings
+screen does it, or the Meshtastic CLI if you have it installed
+(`meshtastic --set lora.region EU_868`).
 
 When `urf mesh` says there is nothing to talk to, `./tools/diag-mesh.sh` prints
 everything that decision is made from - which `urf` is on PATH and how old its
@@ -972,6 +983,7 @@ system/           files that need root, installed (not linked)
   boot/firmware/phalanx.txt       always
   boot/firmware/phalanx-aio.txt   only ./install.sh aio
   etc/keyd/default.conf           sticky modifiers
+  etc/meshtasticd/config.d/aio-v2-lora.yaml   SX1262 pin map for the AIO v2
   etc/greetd/config.toml          the login screen: greeter, flags, theme
   etc/issue                       its banner, and every getty's
   etc/vtrgb                       the console's sixteen colours

@@ -452,13 +452,11 @@ cmd_mesh() {
 termtastic needs a Meshtastic node: either one on a serial port, or meshtasticd
 on this machine driving the AIO v2's SX1262. Neither is here.
 
-meshtasticd is the daemon that owns the SX1262. Check whether it is installed:
+meshtasticd is the daemon that owns the SX1262. `./install.sh aio` installs it,
+gives it the AIO v2 pin map and leaves it for `urf mesh` to start. Check:
   command -v meshtasticd    or:  ls -l /usr/sbin/meshtasticd
   systemctl status meshtasticd --no-pager
-If it is missing, install it (HackerGadgets bundle, GUI apps included):
-  sudo aiov2_ctl --add-apps
-or `apt install meshtasticd` from the Meshtastic repo, then set a region once:
-  meshtastic --set lora.region EU_868"
+If it is missing:  ./install.sh aio"
                 return 1
                 ;;
         esac
@@ -479,7 +477,10 @@ or `apt install meshtasticd` from the Meshtastic repo, then set a region once:
                 say "meshtasticd is not answering on 127.0.0.1:4403.
 
 It is what drives the SX1262; without it the LoRa rail is just power.
-Check it with:  systemctl status meshtasticd
+The daemon and its AIO v2 profile come from \`./install.sh aio\`.
+Check what it said:
+  systemctl status meshtasticd --no-pager
+  journalctl -u meshtasticd -n 30 --no-pager
 Or point termtastic somewhere else:  urf mesh-target"
                 return 1
             fi

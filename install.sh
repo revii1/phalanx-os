@@ -26,6 +26,9 @@ TERMTASTIC_VERSION="${TERMTASTIC_VERSION:-v1.1.2}"
 # AIO v2 only (the `aio` stage).
 MESHTUI_VERSION="${MESHTUI_VERSION:-0.13.0}"
 AIOV2_CTL_REF="${AIOV2_CTL_REF:-main}"
+# The official Meshtastic Debian beta channel. The board's own .deb adds this
+# repo as a side effect; `stage_aio` adds it only when it is missing.
+MESHTASTIC_REPO="${MESHTASTIC_REPO:-https://download.opensuse.org/repositories/network:/Meshtastic:/beta/Debian_13}"
 
 FORCE=0
 BACKUP_SUFFIX="bak-$(date +%Y%m%d-%H%M%S)"
@@ -53,8 +56,8 @@ Stages:
   dotfiles   symlink dotfiles/ into \$HOME
   system     login screen (greetd + tuigreet), boot config, keyd, services,
              console palette, shell, groups
-  aio        HackerGadgets AIO v2 - aiov2_ctl, rtl-sdr, meshtui, gpsd, the
-             SPI/UART/RTC overlays
+  aio        HackerGadgets AIO v2 - aiov2_ctl, meshtasticd, rtl-sdr, meshtui,
+             gpsd, the SPI/UART/RTC overlays
 
 The aio stage is the one exception to "no arguments does everything", and only
 in one direction: a default run includes it on a machine where it has already
@@ -782,6 +785,70 @@ stage_aio() {
         warn "aiov2_ctl --install failed - the radio menus will stay hidden"
     fi
 
+    # --- meshtasticd ---------------------------------------------------------
+    # The daemon that owns the SX1262. It is the only thing that can talk to
+    # the radio: the AIO v2 wires the LoRa module to SPI1, not to a USB serial
+    # port, so there is no /dev/ttyACM for a client to open directly. termtastic
+    # supports serial - for USB Meshtastic radios - but on this board it talks
+    # to meshtasticd over 127.0.0.1:4403.
+    #
+    # The board's own .deb adds Meshtastic's apt repo as a side effect, and the
+    # image may or may not have it. Add it only when it is absent; adding a
+    # second copy of the same repo just makes apt fetch it twice.
+    if ! apt-cache policy meshtasticd 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+        if ! grep -rqs 'download.opensuse.org/repositories/network.*Meshtastic' \
+                /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+            info "adding the Meshtastic apt repository"
+            # The key is ASCII-armored; apt reads .asc files in trusted.gpg.d
+            # directly, so this needs no gnupg on a minimal image. Download to
+            # a temp file first: a failed curl piped into tee would leave an
+            # empty keyring behind, which apt then complains about forever.
+            local key; key="$(mktemp)"
+            if curl -fsSL -o "$key" "$MESHTASTIC_REPO/Release.key"; then
+                sudo install -m 0644 "$key" /etc/apt/trusted.gpg.d/meshtastic.asc
+                printf 'deb %s /\n' "$MESHTASTIC_REPO" |
+                    sudo tee /etc/apt/sources.list.d/meshtastic.list >/dev/null
+            else
+                warn "could not fetch the Meshtastic repo key"
+            fi
+            rm -f "$key"
+        fi
+        sudo apt-get update -qq || warn "apt-get update failed"
+    fi
+
+    if ! apt-cache policy meshtasticd 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+        warn "meshtasticd is not available from apt - the LoRa menu will have"
+        warn "  nothing to talk to until the Meshtastic repo is configured"
+    elif ! dpkg-query -W -f='${Status}' meshtasticd 2>/dev/null | grep -q '^install ok installed'; then
+        info "meshtasticd"
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y meshtasticd ||
+            warn "meshtasticd did not install - the LoRa menu will have nothing to talk to"
+    else
+        info "meshtasticd already installed ($(dpkg-query -W -f='${Version}' meshtasticd 2>/dev/null))"
+    fi
+
+    # The AIO v2 profile: chip, SPI device and the IRQ/Busy/Reset GPIOs. The
+    # packaged config.yaml knows none of them, so without this fragment the
+    # daemon starts, finds no sx1262 and exits - which is exactly the "not
+    # answering on 127.0.0.1:4403" that `urf mesh` reports.
+    if [ -d /etc/meshtasticd ]; then
+        sudo install -m 0644 -D "$REPO_DIR/system/etc/meshtasticd/config.d/aio-v2-lora.yaml" \
+            /etc/meshtasticd/config.d/aio-v2-lora.yaml
+        info "meshtasticd: AIO v2 SX1262 profile installed"
+    fi
+
+    # Never at boot: the LoRa rail is off at boot, and a daemon that starts
+    # before the rail is powered fails five times in ten seconds and then sits
+    # on systemd's start-limit-hit for the rest of the boot. `urf mesh` powers
+    # GPIO16 first, and aiov2_ctl starts the service in the same breath.
+    # reset-failed clears a limit hit left by an earlier boot or by a manual
+    # install whose postinst enabled the unit.
+    if command -v systemctl >/dev/null; then
+        sudo systemctl disable --now meshtasticd.service >/dev/null 2>&1 || true
+        sudo systemctl reset-failed meshtasticd.service >/dev/null 2>&1 || true
+        info "meshtasticd: on-demand only - 'urf mesh' powers the rail and starts it"
+    fi
+
     # --- meshtui -------------------------------------------------------------
     if [ "$FORCE" = 1 ] || [ "$(dpkg-query -W -f='${Version}' meshtui 2>/dev/null)" != "$MESHTUI_VERSION" ]; then
         info "meshtui $MESHTUI_VERSION"
@@ -900,16 +967,13 @@ EOF
 
     The radios are on Ctrl+Space > Radio, or $mod+r.
 
-    LoRa additionally needs meshtasticd, which owns the SX1262 and knows its
-    pin map. It is not packaged for this image; HackerGadgets install it with
+    LoRa is meshtasticd on 127.0.0.1:4403. This stage installs it, gives it
+    the AIO v2 pin map, and keeps it off at boot: `urf mesh` powers the LoRa
+    rail and starts the daemon, then stops it when the client closes.
 
-        sudo aiov2_ctl --add-apps
-
-    That command is only needed for meshtasticd now - SDR++ Brown is installed
-    by this stage, pinned to the build for this Debian release. If --add-apps
-    fails on your machine, it has not taken the waterfall down with it.
-
-    meshtasticd needs a region set once before it will transmit:
+    meshtasticd needs a region set once before it will transmit. Set it in
+    termtastic's Settings screen (Radio > LoRa mesh), or with the Meshtastic
+    CLI if you have it installed:
 
         meshtastic --set lora.region EU_868
 
