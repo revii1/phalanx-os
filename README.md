@@ -942,11 +942,19 @@ its pin map. HackerGadgets install it (with their GUI apps) via
 will transmit: `meshtastic --set lora.region EU_868`. Until then the LoRa entry
 says exactly that instead of opening a client with nothing behind it.
 
+When `urf mesh` says there is nothing to talk to, `./tools/diag-mesh.sh` prints
+everything that decision is made from - which `urf` is on PATH and how old its
+checkout is, where `meshtasticd` is installed, whether its unit is enabled,
+whether the config has a radio defined, the state of the LoRa rail, any serial
+nodes, and the saved choice. It is read-only and needs no sudo; the report is
+also written to `/tmp/phalanx-mesh-diag.txt` so it can be copied off the device.
+
 ## Repository Layout
 
 ```
 install.sh        installer and updater - no arguments does everything
-tools/            host-side helpers (prepare-image.sh: fixes the base image)
+tools/            prepare-image.sh (host: fixes the base image)
+                  diag-mesh.sh (device: read-only mesh/Radio diagnostic)
 packages.list     plain apt names, # comments allowed
 dotfiles/         mirrors $HOME, symlinked file by file
   .zshenv .zshrc .zprofile
